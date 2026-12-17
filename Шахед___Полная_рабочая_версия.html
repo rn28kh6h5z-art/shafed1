@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Шахед: ПВО и розыск</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-tap-highlight-color:transparent; }
+  html, body {
+    width:100%; height:100%; overflow:hidden;
+    background:#0a0f1e;
+    font-family: system-ui, -apple-system, 'Segoe UI', monospace;
+    touch-action: none;
+  }
+  #gameCanvas { display:block; touch-action:none; }
+
+  #loadingScreen {
+    position:fixed; inset:0; z-index:999;
+    display:flex; flex-direction:column; justify-content:center; align-items:center;
+    background:#070d18; color:#fff; transition:opacity 0.5s ease;
+  }
+  #loadingScreen.hidden { opacity:0; pointer-events:none; }
+  .loading-bg-img {
+    position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0.5;
+  }
+  .loading-content { position:relative; z-index:2; text-align:center; width:82%; max-width:340px; }
+  .loading-title {
+    font-size:clamp(32px, 9vw, 56px); font-weight:900; letter-spacing:5px;
+    color:#ffd966; text-shadow:0 0 25px #ffaa00; margin-bottom:18px;
+  }
+  .loading-bar { width:100%; height:12px; background:#0d1a2e; border-radius:20px; border:2px solid #4ab0ff; overflow:hidden; }
+  .loading-fill { width:0%; height:100%; background:linear-gradient(90deg, #1e90ff, #ffd966); transition:width 0.1s linear; }
+  .loading-text { margin-top:10px; font-size:14px; color:#b7e4ff; font-weight:700; letter-spacing:2px; }
+
+  .hud {
+    position:fixed; top:8px; left:8px; right:8px;
+    display:flex; justify-content:space-between; align-items:center;
+    pointer-events:none; color:#b7e4ff; text-shadow:0 0 10px #0088ff;
+    font-weight:700; font-size:clamp(12px, 3.2vw, 18px); z-index:10;
+  }
+  .hud span {
+    background:rgba(8,20,40,0.85); padding:6px 12px; border-radius:30px;
+    border:1px solid #1e90ff88; box-shadow:0 4px 12px #00000060;
+  }
+  #starsHud { letter-spacing:1px; color:#ffd700; text-shadow:0 0 12px #ffaa00; }
+
+  #joystick {
+    position:fixed; bottom:20px; left:20px; width:130px; height:130px;
+    border-radius:50%; background:rgba(30,144,255,0.12);
+    border:2px solid rgba(30,144,255,0.45); z-index:20; touch-action:none;
+    box-shadow:0 0 20px rgba(0,140,255,0.25);
+  }
+  #stick {
+    position:absolute; top:50%; left:50%; width:54px; height:54px;
+    margin-left:-27px; margin-top:-27px; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%, #8ecaff, #1e90ff);
+    box-shadow:0 0 18px #1e90ffaa;
+  }
+  #restartBtn {
+    position:fixed; bottom:24px; right:20px; background:#0a1e2e; color:#8ecaff;
+    border:2px solid #1e90ff; padding:12px 20px; border-radius:50px;
+    font-weight:700; font-size:clamp(12px, 3.4vw, 16px); letter-spacing:1px;
+    z-index:20; box-shadow:0 0 20px #0088ff80; text-transform:uppercase;
+  }
+  .hint {
+    position:fixed; bottom:162px; left:50%; transform:translateX(-50%);
+    color:#7aa9d9; background:#0b121fc0; padding:6px 14px; border-radius:30px;
+    font-size:clamp(11px, 2.6vw, 13px); border:1px solid #2a4f7a;
+    white-space:nowrap; z-index:15; pointer-events:none;
+  }
+
+  #deathScreen, #victoryScreen {
+    position:fixed; inset:0; display:none; flex-direction:column;
+    justify-content:center; align-items:center; z-index:50; font-weight:900;
+    letter-spacing:3px; backdrop-filter:blur(4px); text-align:center; padding:20px;
+  }
+  #deathScreen { background:rgba(10,0,0,0.84); color:#ff4040; text-shadow:0 0 30px #ff0000; font-size:clamp(26px, 7vw, 56px); }
+  #victoryScreen { background:rgba(0,15,0,0.86); color:#ffd966; text-shadow:0 0 30px #ffaa00; font-size:clamp(22px, 6.5vw, 44px); }
+  #victoryScreen.show { display:flex; }
+  #deathScreen button, #victoryScreen button {
+    margin-top:12px; background:#1e90ff; color:#fff; border:none;
+    padding:14px 30px; border-radius:50px; font-size:clamp(14px, 3.5vw, 18px);
+    font-weight:800; letter-spacing:2px; text-transform:uppercase; cursor:pointer;
+    box-shadow:0 0 24px #1e90ff; min-width:210px;
+  }
+  #deathScreen button.menu-btn-death, #victoryScreen button.secondary { background:#2a6a2a; box-shadow:0 0 24px #2a9a2a; }
+
+  .menu-screen {
+    position:fixed; inset:0; display:flex; flex-direction:column;
+    justify-content:center; align-items:center; z-index:100;
+    background:#0a0f1e; color:#b7e4ff; text-align:center; padding:60px 16px 24px;
+    transition:opacity 0.3s ease; overflow-y:auto;
+  }
+  .menu-screen.hidden { opacity:0; pointer-events:none; display:none; }
+  .menu-bg-img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:0.32; pointer-events:none; }
+  .menu-content { position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; width:100%; }
+
+  .menu-title {
+    font-size:clamp(32px, 9vw, 64px); font-weight:900; letter-spacing:5px;
+    color:#ffd966; text-shadow:0 0 30px #ffaa00, 0 0 60px #ff6600; margin-bottom:6px;
+  }
+  .menu-subtitle { font-size:clamp(12px, 3vw, 16px); letter-spacing:3px; color:#b7e4ff; margin-bottom:14px; text-transform:uppercase; }
+
+  .diff-row { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-bottom:14px; }
+  .diff-chip {
+    background:rgba(10,25,45,0.88); border:2px solid #2a5a8a; color:#b7e4ff;
+    padding:7px 12px; border-radius:30px; font-size:12px; font-weight:800; cursor:pointer;
+  }
+  .diff-chip.active { background:#ffaa00; border-color:#fff; color:#1a1200; box-shadow:0 0 14px #ffaa00aa; }
+
+  .menu-btn {
+    background:linear-gradient(180deg, #1e90ff, #0a5ab0); color:#fff;
+    border:2px solid #4ab0ff; padding:12px 34px; border-radius:60px;
+    font-size:clamp(15px, 4vw, 22px); font-weight:800; letter-spacing:2px;
+    text-transform:uppercase; cursor:pointer; box-shadow:0 0 24px #1e90ffaa;
+    margin:6px 0; min-width:240px;
+  }
+  .menu-btn.secondary { background:linear-gradient(180deg, #2a6a2a, #1a4a1a); border-color:#5abf5a; box-shadow:0 0 24px #2a9a2aaa; }
+  .menu-btn.maps-btn { background:linear-gradient(180deg, #208a8a, #0e4a4a); border-color:#50e0d0; box-shadow:0 0 24px #20c0c088; }
+  .menu-btn.quests-btn { background:linear-gradient(180deg, #d98200, #8a4a00); border-color:#ffd060; box-shadow:0 0 24px #ffaa0088; }
+  .menu-btn.advent-btn { background:linear-gradient(180deg, #b8202a, #6e0f17); border-color:#ff7882; box-shadow:0 0 24px #ff405088; }
+  .menu-btn.profile-btn { background:linear-gradient(180deg, #4b3a9e, #24195c); border-color:#9e8cff; box-shadow:0 0 24px #6b50ff88; }
+
+  .top-badges { position:fixed; top:10px; right:10px; z-index:120; display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .badge {
+    background:rgba(8,20,40,0.92); border-radius:30px; padding:6px 12px;
+    font-weight:800; font-size:clamp(12px, 3.2vw, 16px); display:flex; align-items:center; gap:5px;
+  }
+  .badge.coins { border:2px solid #ffd700; color:#ffd700; }
+  .badge.medals { border:2px solid #7ab0ff; color:#9ac8ff; }
+  .badge.ultra { border:2px solid #c080ff; color:#d0a0ff; }
+
+  .mode-list { display:flex; flex-direction:column; gap:12px; width:100%; max-width:460px; margin-top:8px; }
+  .mode-card {
+    background:rgba(10,25,45,0.9); border:2px solid #1e90ff88; border-radius:18px;
+    padding:16px 18px; cursor:pointer; text-align:left; display:flex; align-items:center; gap:14px;
+  }
+  .mode-icon { font-size:34px; flex-shrink:0; }
+  .mode-info h3 { font-size:clamp(15px, 4vw, 20px); color:#ffd966; margin-bottom:4px; }
+  .mode-info p { font-size:clamp(11px, 2.7vw, 13px); color:#7aa9d9; line-height:1.3; }
+
+  .back-btn {
+    margin-top:16px; background:transparent; color:#8ecaff; border:2px solid #2a5a8a;
+    padding:10px 28px; border-radius:50px; font-size:14px; font-weight:700;
+    letter-spacing:2px; text-transform:uppercase; cursor:pointer;
+  }
+
+  .ingame-only { display:none; }
+  body.playing .ingame-only { display:block; }
+  body.playing .menu-screen { display:none; }
+  body.playing .top-badges { display:none; }
+
+  .shop-screen {
+    position:fixed; inset:0; display:none; flex-direction:column; align-items:center;
+    z-index:110; background:radial-gradient(circle at 50% 20%, #1a2a4a 0%, #0a0f1e 80%);
+    padding:62px 14px 24px; overflow-y:auto; color:#b7e4ff;
+  }
+  .shop-screen.show { display:flex; }
+  .shop-header { display:flex; align-items:center; justify-content:space-between; width:100%; max-width:540px; margin-bottom:12px; }
+  .shop-header h2 { font-size:clamp(20px, 5.5vw, 28px); color:#ffd966; letter-spacing:2px; text-transform:uppercase; }
+  .shop-close { background:#1a2a4a; border:2px solid #4a7aaa; color:#8ecaff; width:40px; height:40px; border-radius:50%; font-size:18px; font-weight:800; cursor:pointer; }
+
+  .rarity-filter { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-bottom:12px; max-width:540px; }
+  .rarity-chip {
+    background:#10203a; border:1px solid #3a6aa0; color:#b7e4ff;
+    padding:6px 12px; border-radius:20px; font-size:12px; font-weight:800; cursor:pointer;
+  }
+  .rarity-chip.active { background:#1e90ff; border-color:#fff; color:#fff; }
+
+  .skins-grid {
+    display:grid; grid-template-columns:repeat(auto-fill, minmax(136px, 1fr));
+    gap:10px; width:100%; max-width:540px; margin-bottom:16px;
+  }
+  .skin-card {
+    background:rgba(10,25,45,0.92); border:2px solid #1e90ff66; border-radius:16px;
+    padding:10px 8px; text-align:center; display:flex; flex-direction:column; align-items:center; gap:5px; cursor:pointer;
+  }
+  .skin-card.common { border-color:#7a8a9a; }
+  .skin-card.epic { border-color:#a05aff; box-shadow:0 0 14px #a05aff55; }
+  .skin-card.mythic { border-color:#ff2a8a; box-shadow:0 0 16px #ff2a8a66; }
+  .skin-card.legendary { border-color:#ffb800; box-shadow:0 0 18px #ffb80077; }
+  .skin-card.ultra { border-color:#00ffcc; box-shadow:0 0 20px #00ffcc88; }
+
+  .skin-preview { width:72px; height:72px; border-radius:12px; display:flex; justify-content:center; align-items:center; background:#0d1626; }
+  .skin-preview canvas { width:70px; height:70px; }
+  .skin-name { font-size:12px; font-weight:700; color:#e0f0ff; line-height:1.15; }
+  .skin-rarity { font-size:9px; text-transform:uppercase; letter-spacing:1px; font-weight:800; }
+  .skin-card.common .skin-rarity { color:#9ab0c0; }
+  .skin-card.epic .skin-rarity { color:#c080ff; }
+  .skin-card.mythic .skin-rarity { color:#ff66aa; }
+  .skin-card.legendary .skin-rarity { color:#ffd700; }
+  .skin-card.ultra .skin-rarity { color:#00ffcc; }
+  .skin-price { font-size:12px; color:#ffd700; font-weight:800; }
+
+  .crates-row { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; margin:4px 0 14px; }
+  .crate-btn {
+    background:linear-gradient(180deg, #ff9d00, #c06a00); color:#fff; border:2px solid #ffd966;
+    padding:10px 16px; border-radius:40px; font-size:12px; font-weight:800;
+    cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px; min-width:140px;
+  }
+  .crate-btn.small { background:linear-gradient(180deg, #7a8aaa, #4a5a7a); border-color:#aab8d0; }
+  .crate-btn.ultra { background:linear-gradient(180deg, #a040ff, #6020c0); border-color:#d0a0ff; }
+  .crate-btn .crate-price { background:#00000060; border-radius:20px; padding:2px 10px; }
+  .crate-btn .crate-sub { font-size:10px; opacity:0.9; }
+
+  .profile-card {
+    width:100%; max-width:460px; border-radius:22px; padding:20px;
+    border:2px solid #ffd966aa; box-shadow:0 10px 30px #00000090;
+    display:flex; flex-direction:column; align-items:center; gap:12px; margin-bottom:14px;
+  }
+  .profile-avatar {
+    width:120px; height:120px; border-radius:50%; border:3px solid #ffd966;
+    background:rgba(10,18,34,0.85); display:flex; align-items:center; justify-content:center;
+  }
+  .profile-input {
+    width:100%; max-width:260px; padding:10px 14px; border-radius:30px;
+    border:2px solid #4ab0ff; background:rgba(8,18,36,0.9); color:#fff;
+    font-size:16px; font-weight:800; text-align:center; outline:none;
+  }
+  .profile-row { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; width:100%; }
+
+  .list-card {
+    width:100%; max-width:480px; background:rgba(10,25,45,0.92); border:2px solid #2a5a8a;
+    border-radius:16px; padding:14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:10px;
+  }
+  .list-btn {
+    background:#1e90ff; color:#fff; border:none; border-radius:24px; padding:8px 16px;
+    font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;
+  }
+  .list-btn.done { background:#2a6a2a; color:#b0ffb0; }
+  .list-btn:disabled { opacity:0.45; }
+
+  #crateOverlay, #skinRevealOverlay, #inspectOverlay, #rouletteOverlay {
+    position:fixed; inset:0; background:rgba(5,10,22,0.94); z-index:200;
+    display:none; flex-direction:column; justify-content:center; align-items:center;
+    color:#ffd700; text-align:center; padding:20px; backdrop-filter:blur(6px);
+  }
+  #crateOverlay.show, #skinRevealOverlay.show, #inspectOverlay.show, #rouletteOverlay.show { display:flex; }
+  .crate-result-icon { font-size:78px; }
+  .crate-result-text { font-size:26px; font-weight:900; margin-top:10px; }
+  .crate-result-sub { font-size:15px; color:#b0d0f0; margin-top:6px; }
+  .custom-flag-box {
+    display:flex; gap:8px; flex-wrap:wrap; justify-content:center; align-items:center;
+    margin:8px 0; padding:8px 12px; background:rgba(10,25,45,0.85); border-radius:14px; border:1px solid #4a80c0;
+  }
+  .custom-flag-box select, .custom-flag-box input[type="color"] {
+    background:#0d1a2e; color:#fff; border:1px solid #4ab0ff; border-radius:8px; padding:4px 8px; font-weight:700;
+  }
+  .roulette-window {
+    width:92%; max-width:460px; height:110px; overflow:hidden; position:relative;
+    border:3px solid #ffd700; border-radius:16px; background:#0d1626; margin:16px 0;
+  }
+  .roulette-marker {
+    position:absolute; top:0; bottom:0; left:50%; width:4px; margin-left:-2px;
+    background:#ff4040; z-index:5; box-shadow:0 0 12px #ff0000;
+  }
+  .roulette-strip { display:flex; align-items:center; height:100%; will-change:transform; }
+  .roulette-item {
+    min-width:110px; height:94px; margin:0 4px; border-radius:12px;
+    background:#162642; border:2px solid #4ab0ff; display:flex; flex-direction:column;
+    justify-content:center; align-items:center; font-size:11px; font-weight:800; color:#fff; padding:4px;
+  }
+</style>
+</head>
+<body>
+
+<div id="loadingScreen">
+  <img class="loading-bg-img" id="loadingPlaneImg" alt="Истребитель">
+  <div class="loading-content">
+    <div class="loading-title">ШАХЕД</div>
+    <div class="loading-bar"><div class="loading-fill" id="loadingFill"></div></div>
+    <div class="loading-text" id="loadingText">ЗАГРУЗКА... 0%</div>
+  </div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<div class="hud ingame-only">
+  <span id="scoreHud">💥 <span id="scoreDisplay">0</span></span>
+  <span id="starsHud">☆☆☆☆☆</span>
+  <span id="rightHud">🏠 <span id="housesCount">24</span></span>
+</div>
+
+<div class="hint ingame-only" id="gameHint">🕹️ Тяни джойстик — уворачивайся от ПВО!</div>
+<div id="joystick" class="ingame-only"><div id="stick"></div></div>
+<button id="restartBtn" class="ingame-only">🔄 СБРОС</button>
+
+<div id="deathScreen">
+  <div id="deathTitle">💀 СБИТ</div>
+  <button id="deathRestart">НОВЫЙ ВЫЛЕТ</button>
+  <button id="deathMenu" class="menu-btn-death">🏠 В МЕНЮ</button>
+</div>
+
+<div id="victoryScreen">
+  <div id="victoryTitle">🏆 ПОБЕДА!</div>
+  <div id="victoryReward" style="font-size:0.5em; margin-top:10px; color:#b0d0f0;">+15 🪙 · +10 🎖️</div>
+  <button id="victoryMenu">🏠 В МЕНЮ</button>
+  <button id="victoryRestart" class="secondary">ЕЩЁ РАЗ</button>
+</div>
+
+<div class="top-badges" id="topBadges">
+  <div class="badge coins">🪙 <span id="coinCount">0</span></div>
+  <div class="badge medals">🎖️ <span id="medalCount">0</span></div>
+  <div class="badge ultra">🌟 <span id="ultraCount">0</span></div>
+</div>
+
+<div id="mainMenu" class="menu-screen hidden">
+  <img class="menu-bg-img" id="menuPlaneImg" alt="Истребитель">
+  <div class="menu-content">
+    <div class="menu-title">ШАХЕД</div>
+    <div class="menu-subtitle">✈️ ДРОН-КАМИКАДЗЕ</div>
+    <div class="diff-row" id="diffRow"></div>
+    <button class="menu-btn" id="playBtn">▶ ИГРАТЬ</button>
+    <button class="menu-btn secondary" id="skinsBtn">🎨 СКИНЫ</button>
+    <button class="menu-btn profile-btn" id="profileBtn">👤 ПРОФИЛЬ</button>
+    <button class="menu-btn maps-btn" id="mapsBtn">🗺️ КАРТЫ</button>
+    <button class="menu-btn quests-btn" id="questsBtn">📜 КВЕСТЫ (24ч)</button>
+    <button class="menu-btn advent-btn" id="adventBtn">🎄 АДВЕНТ-КАЛЕНДАРЬ</button>
+  </div>
+</div>
+
+<div id="modeMenu" class="menu-screen hidden">
+  <div class="menu-content">
+    <div class="menu-subtitle" style="font-size:18px; color:#ffd966;">ВЫБЕРИ РЕЖИМ</div>
+    <div class="mode-list">
+      <div class="mode-card" id="modeShahed">
+        <div class="mode-icon">✈️</div>
+        <div class="mode-info">
+          <h3>Шахед: ПВО и розыск</h3>
+          <p>Врезайся в дома, уворачивайся от ПВО. Победа: +15 🪙 · +10 🎖️</p>
+        </div>
+      </div>
+      <div class="mode-card" id="modeAA">
+        <div class="mode-icon">🎯</div>
+        <div class="mode-info">
+          <h3>ПВО: Охота на Шахед</h3>
+          <p>Скорость врага зависит от твоего скина + рывки! Победа: +15 🪙 · +10 🎖️</p>
+        </div>
+      </div>
+      <div class="mode-card" id="modeDuel">
+        <div class="mode-icon">⚽</div>
+        <div class="mode-info">
+          <h3>1 на 1: Футбол с самолётом</h3>
+          <p>Сложный бот! Пинай мяч в ворота соперника до 3 голов. Победа: +25 🪙</p>
+        </div>
+      </div>
+    </div>
+    <button class="back-btn" id="backToMain">← НАЗАД</button>
+  </div>
+</div>
+
+<div id="shopScreen" class="shop-screen">
+  <div class="shop-header">
+    <h2>🎨 СКИНЫ</h2>
+    <button class="shop-close" id="shopClose">✕</button>
+  </div>
+  <div class="crates-row">
+    <button class="crate-btn" id="crateBtn">
+      🎁 БОЛЬШОЙ <span class="crate-price">🪙 150</span>
+      <span class="crate-sub">18% скин · 25–50 монет</span>
+    </button>
+    <button class="crate-btn small" id="smallCrateBtn">
+      📦 МАЛЕНЬКИЙ <span class="crate-price">🪙 50</span>
+      <span class="crate-sub">12% скин · 10–25 монет</span>
+    </button>
+    <button class="crate-btn ultra" id="ultraCrateBtn">
+      🌟 УЛЬТРА <span class="crate-price">1 🌟</span>
+      <span class="crate-sub">Эпик 15% · Миф 10% · Лег 5%</span>
+    </button>
+  </div>
+  <div class="rarity-filter" id="rarityFilter">
+    <button class="rarity-chip active" data-r="all">Все</button>
+    <button class="rarity-chip" data-r="common">Обычные</button>
+    <button class="rarity-chip" data-r="epic">Эпические</button>
+    <button class="rarity-chip" data-r="mythic">Мифические</button>
+    <button class="rarity-chip" data-r="legendary">Легендарные</button>
+    <button class="rarity-chip" data-r="ultra">Ультра-лег.</button>
+  </div>
+  <div class="skins-grid" id="skinsGrid"></div>
+  <button class="back-btn" id="shopBack">← В МЕНЮ</button>
+</div>
+
+<div id="profileScreen" class="shop-screen">
+  <div class="shop-header">
+    <h2>👤 ПРОФИЛЬ</h2>
+    <button class="shop-close" id="profileClose">✕</button>
+  </div>
+  <div class="profile-card" id="profileCard">
+    <div class="profile-avatar"><canvas id="profileAvatarCanvas" width="120" height="120"></canvas></div>
+    <input type="text" id="profileNameInput" class="profile-input" maxlength="16" placeholder="Твоё имя">
+    <div style="font-size:12px; color:#ffd966; font-weight:800;">Выбери самолёт (аватарка):</div>
+    <div class="profile-row" id="profileSkinsRow"></div>
+    <div style="font-size:12px; color:#7ad0ff; font-weight:800; margin-top:4px;">Выбери фон (твои поля):</div>
+    <div class="profile-row" id="profileMapsRow"></div>
+  </div>
+  <button class="back-btn" id="profileBack">← В МЕНЮ</button>
+</div>
+
+<div id="mapsScreen" class="shop-screen">
+  <div class="shop-header">
+    <h2>🗺️ КАРТЫ</h2>
+    <button class="shop-close" id="mapsClose">✕</button>
+  </div>
+  <div id="mapsList" style="width:100%; max-width:480px;"></div>
+  <button class="back-btn" id="mapsBack">← В МЕНЮ</button>
+</div>
+
+<div id="questsScreen" class="shop-screen">
+  <div class="shop-header">
+    <h2>📜 КВЕСТЫ (24ч)</h2>
+    <button class="shop-close" id="questsClose">✕</button>
+  </div>
+  <div id="questsTimer" style="margin-bottom:10px; font-weight:800; color:#ffd966;"></div>
+  <div id="questsList" style="width:100%; max-width:480px;"></div>
+  <button class="back-btn" id="questsBack">← В МЕНЮ</button>
+</div>
+
+<div id="adventScreen" class="shop-screen">
+  <div class="shop-header">
+    <h2>🎄 АДВЕНТ</h2>
+    <button class="shop-close" id="adventClose">✕</button>
+  </div>
+  <div id="adventList" style="width:100%; max-width:480px;"></div>
+  <button class="back-btn" id="adventBack">← В МЕНЮ</button>
+</div>
+
+<div id="crateOverlay">
+  <div class="crate-result-icon" id="crateIcon">🎁</div>
+  <div class="crate-result-text" id="crateText">...</div>
+  <div class="crate-result-sub" id="crateSub"></div>
+  <button class="menu-btn" id="crateResultBtn" style="margin-top:20px; min-width:160px;">OK</button>
+</div>
+
+<div id="rouletteOverlay">
+  <div style="font-size:22px; font-weight:900; color:#d0a0ff;">🌟 УЛЬТРА-ЯЩИК</div>
+  <div class="roulette-window">
+    <div class="roulette-marker"></div>
+    <div class="roulette-strip" id="rouletteStrip"></div>
+  </div>
+  <div id="rouletteStatus" style="font-size:14px; color:#b7e4ff;">Крутится...</div>
+</div>
+
+<div id="skinRevealOverlay">
+  <canvas id="revealCanvas" width="260" height="260"></canvas>
+  <div class="crate-result-text" id="revealTitle">...</div>
+  <div class="crate-result-sub" id="revealRarity">...</div>
+  <button class="menu-btn" id="revealBtn" style="margin-top:20px; min-width:180px;">ЗАБРАТЬ</button>
+</div>
+
+<div id="inspectOverlay">
+  <div id="inspectName" style="font-size:22px; font-weight:900; color:#ffd966;"></div>
+  <div id="inspectRarity" style="font-size:13px; color:#b7e4ff; margin-bottom:6px;"></div>
+  <canvas id="inspectCanvas" width="240" height="240"></canvas>
+  <div style="font-size:12px; color:#7aa9d9; margin-bottom:8px;">👆 Крути шахед пальцем или мышкой</div>
+  <div class="custom-flag-box" id="customFlagBox" style="display:none;">
+    <label style="font-size:11px; color:#ffd966;">Цвет:</label>
+    <input type="color" id="customColorInput" value="#1e90ff">
+    <label style="font-size:11px; color:#ffd966;">Флаг:</label>
+    <select id="customFlagSelect">
+      <option value="🇷🇺">🇷🇺 Россия</option>
+      <option value="🇰🇿">🇰🇿 Казахстан</option>
+      <option value="🇧🇾">🇧🇾 Беларусь</option>
+      <option value="🇺🇦">🇺🇦 Украина</option>
+      <option value="🇺🇸">🇺🇸 США</option>
+      <option value="🇧🇷">🇧🇷 Бразилия</option>
+      <option value="🇦🇷">🇦🇷 Аргентина</option>
+      <option value="🇫🇷">🇫🇷 Франция</option>
+      <option value="🇩🇪">🇩🇪 Германия</option>
+      <option value="🇪🇸">🇪🇸 Испания</option>
+      <option value="🇮🇹">🇮🇹 Италия</option>
+      <option value="🇯🇵">🇯🇵 Япония</option>
+      <option value="🇹🇷">🇹🇷 Турция</option>
+      <option value="🇬🇧">🇬🇧 Великобритания</option>
+    </select>
+  </div>
+  <button class="menu-btn" id="inspectActionBtn">КУПИТЬ</button>
+  <button class="back-btn" id="inspectCloseBtn" style="margin-top:10px;">ЗАКРЫТЬ</button>
+</div>
+
+<script>
+(function(){
+  const PLANE_SVG = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#0b1e3b"/><stop offset="55%" stop-color="#1d4470"/><stop offset="100%" stop-color="#3c2f44"/>
+        </linearGradient>
+        <linearGradient id="body" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#2c3540"/><stop offset="50%" stop-color="#7c8794"/><stop offset="100%" stop-color="#3c4652"/>
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="700" fill="url(#sky)"/>
+      <circle cx="950" cy="140" r="90" fill="#ffaa44" opacity="0.22"/>
+      <g transform="translate(600,360) rotate(-8)">
+        <polygon points="-380,40 -120,-20 280,-10 380,0 280,22 -120,30" fill="url(#body)" stroke="#1a222b" stroke-width="3"/>
+        <polygon points="-40,10 -220,160 -130,160 80,15" fill="#5e6875" stroke="#1a222b" stroke-width="3"/>
+        <polygon points="-40,-10 -220,-145 -130,-145 80,-10" fill="#6f7a88" stroke="#1a222b" stroke-width="3"/>
+        <polygon points="-280,10 -390,-110 -330,-110 -210,5" fill="#4f5966" stroke="#1a222b" stroke-width="3"/>
+        <ellipse cx="140" cy="-16" rx="70" ry="20" fill="#4ab0ff" opacity="0.75" stroke="#111" stroke-width="3"/>
+        <polygon points="340,-5 430,0 340,12" fill="#2c3540"/>
+        <ellipse cx="-350" cy="10" rx="18" ry="12" fill="#ff9900"/>
+      </g>
+    </svg>`
+  );
+  document.getElementById('loadingPlaneImg').src = PLANE_SVG;
+  document.getElementById('menuPlaneImg').src = PLANE_SVG;
+
+  const storage = (function() {
+    let mem = {};
+    try {
+      const k = '__t__'; localStorage.setItem(k, '1'); localStorage.removeItem(k);
+      return {
+        get: key => { try { return localStorage.getItem(key); } catch(e) { return mem[key] ?? null; } },
+        set: (key, val) => { try { localStorage.setItem(key, val); mem[key] = val; } catch(e) { mem[key] = val; } }
+      };
+    } catch(e) {
+      return { get: k => mem[k] ?? null, set: (k, v) => { mem[k] = v; } };
+    }
+  })();
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreHud = document.getElementById('scoreHud');
+  const starsHud = document.getElementById('starsHud');
+  const rightHud = document.getElementById('rightHud');
+  const deathScreen = document.getElementById('deathScreen');
+  const victoryScreen = document.getElementById('victoryScreen');
+  const deathTitle = document.getElementById('deathTitle');
+  const victoryTitle = document.getElementById('victoryTitle');
+  const victoryReward = document.getElementById('victoryReward');
+  const gameHint = document.getElementById('gameHint');
+
+  const mainMenu = document.getElementById('mainMenu');
+  const modeMenu = document.getElementById('modeMenu');
+  const shopScreen = document.getElementById('shopScreen');
+  const mapsScreen = document.getElementById('mapsScreen');
+  const questsScreen = document.getElementById('questsScreen');
+  const adventScreen = document.getElementById('adventScreen');
+  const profileScreen = document.getElementById('profileScreen');
+  const coinCount = document.getElementById('coinCount');
+  const medalCount = document.getElementById('medalCount');
+  const ultraCount = document.getElementById('ultraCount');
+  const skinsGrid = document.getElementById('skinsGrid');
+
+  const crateOverlay = document.getElementById('crateOverlay');
+  const crateIcon = document.getElementById('crateIcon');
+  const crateText = document.getElementById('crateText');
+  const crateSub = document.getElementById('crateSub');
+  const rouletteOverlay = document.getElementById('rouletteOverlay');
+  const rouletteStrip = document.getElementById('rouletteStrip');
+  const rouletteStatus = document.getElementById('rouletteStatus');
+  const skinRevealOverlay = document.getElementById('skinRevealOverlay');
+  const revealCanvas = document.getElementById('revealCanvas');
+  const revealCtx = revealCanvas.getContext('2d');
+  const revealTitle = document.getElementById('revealTitle');
+  const revealRarity = document.getElementById('revealRarity');
+  const revealBtn = document.getElementById('revealBtn');
+
+  const inspectOverlay = document.getElementById('inspectOverlay');
+  const inspectCanvas = document.getElementById('inspectCanvas');
+  const inspectCtx = inspectCanvas.getContext('2d');
+  const inspectName = document.getElementById('inspectName');
+  const inspectRarity = document.getElementById('inspectRarity');
+  const inspectActionBtn = document.getElementById('inspectActionBtn');
+  const inspectCloseBtn = document.getElementById('inspectCloseBtn');
+  const customFlagBox = document.getElementById('customFlagBox');
+  const customColorInput = document.getElementById('customColorInput');
+  const customFlagSelect = document.getElementById('customFlagSelect');
+
+  const profileCard = document.getElementById('profileCard');
+  const profileAvatarCanvas = document.getElementById('profileAvatarCanvas');
+  const profileAvatarCtx = profileAvatarCanvas.getContext('2d');
+  const profileNameInput = document.getElementById('profileNameInput');
+  const profileSkinsRow = document.getElementById('profileSkinsRow');
+  const profileMapsRow = document.getElementById('profileMapsRow');
+
+  const W = 900, H = 600;
+  function resizeCanvas() {
+    const sw = window.innerWidth, sh = window.innerHeight;
+    const scale = Math.min(sw / W, sh / H);
+    const cw = W * scale, ch = H * scale;
+    canvas.width = W; canvas.height = H;
+    canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+    canvas.style.position = 'absolute';
+    canvas.style.left = (sw - cw) / 2 + 'px';
+    canvas.style.top = (sh - ch) / 2 + 'px';
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  const DIFFICULTIES = [
+    { id:'easy', label:'Лёгкий', mult:0.75 },
+    { id:'medium', label:'Средний', mult:1.0 },
+    { id:'hard', label:'Сложный', mult:1.35 },
+    { id:'impossible', label:'Невозможный', mult:1.75 }
+  ];
+  const MAPS = [
+    { id:'default', name:'Ночной город', icon:'🌃', price:0, bg1:'#0b1424', bg2:'#1a263b', football:false },
+    { id:'desert', name:'Пустыня', icon:'🏜️', price:250, bg1:'#4a3216', bg2:'#8a5a26', football:false },
+    { id:'winter', name:'Зимний лес', icon:'❄️', price:400, bg1:'#18304d', bg2:'#3a6186', football:false },
+    { id:'volcano', name:'Вулкан', icon:'🌋', price:650, bg1:'#2b0909', bg2:'#6e1d0f', football:false },
+    { id:'football', name:'Футбольное поле', icon:'⚽', price:1200, bg1:'#145a32', bg2:'#1e8449', football:true, giftSkin:'fb_special' }
+  ];
+
+  const SKINS = [
+    // ОБЫЧНЫЕ (30)
+    { id:'default', name:'Стандарт', rarity:'common', price:0, color:'#6a7078', accent:'#cc2020', glow:'#00ddff', nose:'#ff3030', bodyGrad:['#3a3f4a','#6a7078','#2a2e36'] },
+    { id:'desert', name:'Пустынный', rarity:'common', price:100, color:'#c8a86a', accent:'#8a6a3a', glow:'#ffcc66', nose:'#ff6030', bodyGrad:['#b8985a','#e0c890','#8a7040'] },
+    { id:'night', name:'Ночной', rarity:'common', price:120, color:'#2a3a5a', accent:'#4060a0', glow:'#4060ff', nose:'#40a0ff', bodyGrad:['#1a2a4a','#3a4a6a','#0a1a2a'] },
+    { id:'a_tiger', name:'Тигр', rarity:'common', price:150, color:'#ff7f00', accent:'#111111', glow:'#ffaa00', nose:'#ffffff', bodyGrad:['#cc5500','#ff9900','#111111'] },
+    { id:'a_leopard', name:'Леопард', rarity:'common', price:160, color:'#e0b050', accent:'#3a2500', glow:'#ffcc44', nose:'#000000', bodyGrad:['#c08a30','#f0d080','#5a3a10'] },
+    { id:'a_panda', name:'Панда', rarity:'common', price:170, color:'#f0f0f0', accent:'#111111', glow:'#ffffff', nose:'#222222', bodyGrad:['#111111','#ffffff','#111111'] },
+    { id:'a_shark', name:'Акула', rarity:'common', price:180, color:'#5c738a', accent:'#ffffff', glow:'#88ccff', nose:'#ff4444', bodyGrad:['#2f4152','#6c859e','#dce4ec'] },
+    { id:'a_eagle', name:'Орёл', rarity:'common', price:190, color:'#5a3e2b', accent:'#f4d03f', glow:'#ffaa00', nose:'#f4d03f', bodyGrad:['#3d281a','#6e4f3a','#f0f0f0'] },
+    { id:'a_wolf', name:'Волк', rarity:'common', price:200, color:'#6c757d', accent:'#212529', glow:'#adb5bd', nose:'#ffcc00', bodyGrad:['#343a40','#6c757d','#dee2e6'] },
+    { id:'a_fox', name:'Лиса', rarity:'common', price:210, color:'#e65c00', accent:'#ffffff', glow:'#ff8533', nose:'#111111', bodyGrad:['#b34700','#ff751a','#ffffff'] },
+    { id:'a_snake', name:'Змея', rarity:'common', price:220, color:'#2d6a4f', accent:'#95d5b2', glow:'#52b788', nose:'#d00000', bodyGrad:['#1b4332','#40916c','#74c69d'] },
+    { id:'a_cat', name:'Кот', rarity:'common', price:230, color:'#adb5bd', accent:'#ff99cc', glow:'#e0e0e0', nose:'#ff66aa', bodyGrad:['#495057','#adb5bd','#f8f9fa'] },
+    { id:'a_dog', name:'Собака', rarity:'common', price:240, color:'#a47148', accent:'#6f4518', glow:'#d4a373', nose:'#111111', bodyGrad:['#583101','#bc8a5f','#e7bc91'] },
+    { id:'a_whale', name:'Кит', rarity:'common', price:250, color:'#1d3557', accent:'#a8dadc', glow:'#457b9d', nose:'#f1faee', bodyGrad:['#0d1b2a','#1d3557','#457b9d'] },
+    { id:'a_dolphin', name:'Дельфин', rarity:'common', price:260, color:'#4895ef', accent:'#caf0f8', glow:'#4cc9f0', nose:'#ffffff', bodyGrad:['#3a0ca3','#4895ef','#ade8f4'] },
+    { id:'a_owl', name:'Сова', rarity:'common', price:270, color:'#7f5539', accent:'#ede0d4', glow:'#ddb892', nose:'#ffaa00', bodyGrad:['#432818','#9c6644','#e6ccb2'] },
+    { id:'a_crow', name:'Ворона', rarity:'common', price:280, color:'#212529', accent:'#495057', glow:'#6c757d', nose:'#ffd166', bodyGrad:['#000000','#212529','#343a40'] },
+    { id:'a_peacock', name:'Павлин', rarity:'common', price:290, color:'#0077b6', accent:'#00b4d8', glow:'#90e0ef', nose:'#ffd60a', bodyGrad:['#03045e','#0077b6','#00f5d4'] },
+    { id:'a_chameleon', name:'Хамелеон', rarity:'common', price:300, color:'#52b788', accent:'#ff9f1c', glow:'#70e000', nose:'#ffbf69', bodyGrad:['#2d6a4f','#52b788','#ff9f1c'] },
+    { id:'a_scorpion', name:'Скорпион', rarity:'common', price:150, color:'#3a0ca3', accent:'#f72585', glow:'#b5179e', nose:'#ff0000', bodyGrad:['#10002b','#3a0ca3','#7209b7'] },
+    { id:'a_spider', name:'Паук', rarity:'common', price:160, color:'#1a1a1a', accent:'#d90429', glow:'#ef233c', nose:'#ff0000', bodyGrad:['#000000','#2b2d42','#d90429'] },
+    { id:'a_bear', name:'Медведь', rarity:'common', price:170, color:'#5c3d2e', accent:'#b85c38', glow:'#e0c097', nose:'#111111', bodyGrad:['#2d1b14','#5c3d2e','#8a5a44'] },
+    { id:'a_deer', name:'Олень', rarity:'common', price:180, color:'#b07d62', accent:'#ffffff', glow:'#d4a373', nose:'#582f0e', bodyGrad:['#774936','#b07d62','#ede0d4'] },
+    { id:'a_zebra', name:'Зебра', rarity:'common', price:190, color:'#ffffff', accent:'#000000', glow:'#dddddd', nose:'#000000', bodyGrad:['#111111','#ffffff','#111111'] },
+    { id:'a_giraffe', name:'Жираф', rarity:'common', price:200, color:'#e9c46a', accent:'#6c4215', glow:'#f4a261', nose:'#3a2208', bodyGrad:['#c28d2b','#f4d35e','#6c4215'] },
+    { id:'a_rhino', name:'Носорог', rarity:'common', price:210, color:'#6c757d', accent:'#adb5bd', glow:'#ced4da', nose:'#f8f9fa', bodyGrad:['#343a40','#6c757d','#adb5bd'] },
+    { id:'a_hippo', name:'Бегемот', rarity:'common', price:220, color:'#5e548e', accent:'#9f86c0', glow:'#be95c4', nose:'#e0b1cb', bodyGrad:['#231942','#5e548e','#9f86c0'] },
+    { id:'a_bat', name:'Летучая мышь', rarity:'common', price:230, color:'#240046', accent:'#5a189a', glow:'#9d4edd', nose:'#ff006e', bodyGrad:['#10002b','#3c096c','#5a189a'] },
+    { id:'a_frog', name:'Лягушка', rarity:'common', price:240, color:'#38b000', accent:'#ccff33', glow:'#70e000', nose:'#004b23', bodyGrad:['#006400','#38b000','#9ef01a'] },
+    { id:'a_turtle', name:'Черепаха', rarity:'common', price:250, color:'#386641', accent:'#a7c957', glow:'#6a994e', nose:'#f2e8cf', bodyGrad:['#1b4332','#386641','#a7c957'] },
+
+    // ЭПИЧЕСКИЕ + ФУТБОЛЬНЫЕ КЛУБЫ (22)
+    { id:'crimson', name:'Багровый', rarity:'epic', price:450, color:'#8a2a2a', accent:'#ff4040', glow:'#ff2020', nose:'#ff6060', bodyGrad:['#6a1a1a','#a03030','#4a1010'] },
+    { id:'neon', name:'Неоновый', rarity:'epic', price:500, color:'#20a0a0', accent:'#00ffcc', glow:'#00ffaa', nose:'#00ffcc', bodyGrad:['#106060','#30c0c0','#0a4040'] },
+    { id:'a_dragon', name:'Дракон', rarity:'epic', price:600, color:'#b91c1c', accent:'#facc15', glow:'#f97316', nose:'#fde047', bodyGrad:['#450a0a','#dc2626','#f59e0b'] },
+    { id:'a_phoenix', name:'Феникс', rarity:'epic', price:650, color:'#ea580c', accent:'#fde047', glow:'#fb923c', nose:'#ffffff', bodyGrad:['#7c2d12','#f97316','#fde047'] },
+    { id:'fb_special', name:'Футбольный шахед', rarity:'epic', price:700, color:'#16a34a', accent:'#ffffff', glow:'#bbf7d0', nose:'#111111', bodyGrad:['#14532d','#22c55e','#ffffff'], number:'1' },
+    { id:'fb_real', name:'Реал Мадрид', rarity:'epic', price:750, number:'7', color:'#ffffff', accent:'#d4af37', glow:'#ffe066', nose:'#d4af37', bodyGrad:['#dcdcdc','#ffffff','#e6c200'] },
+    { id:'fb_barca', name:'Барселона', rarity:'epic', price:760, number:'10', color:'#004d98', accent:'#a50044', glow:'#edbb00', nose:'#edbb00', bodyGrad:['#004d98','#a50044','#004d98'] },
+    { id:'fb_mu', name:'Манчестер Юнайтед', rarity:'epic', price:770, number:'7', color:'#da291c', accent:'#fbe122', glow:'#ff4444', nose:'#000000', bodyGrad:['#8a0000','#da291c','#111111'] },
+    { id:'fb_bayern', name:'Бавария', rarity:'epic', price:780, number:'9', color:'#dc052d', accent:'#ffffff', glow:'#ff5577', nose:'#ffffff', bodyGrad:['#8a001c','#dc052d','#ffffff'] },
+    { id:'fb_juve', name:'Ювентус', rarity:'epic', price:790, number:'10', color:'#111111', accent:'#ffffff', glow:'#cccccc', nose:'#ffd700', bodyGrad:['#000000','#ffffff','#000000'] },
+    { id:'fb_chelsea', name:'Челси', rarity:'epic', price:800, number:'8', color:'#034694', accent:'#ffffff', glow:'#3399ff', nose:'#ffd700', bodyGrad:['#00205b','#034694','#66a3ff'] },
+    { id:'fb_liv', name:'Ливерпуль', rarity:'epic', price:810, number:'11', color:'#c8102e', accent:'#00b2a9', glow:'#ff3355', nose:'#f6eb61', bodyGrad:['#6d071a','#c8102e','#00b2a9'] },
+    { id:'fb_psg', name:'ПСЖ', rarity:'epic', price:820, number:'10', color:'#004170', accent:'#da291c', glow:'#3388ff', nose:'#ffffff', bodyGrad:['#001d3d','#004170','#da291c'] },
+    { id:'fb_milan', name:'Милан', rarity:'epic', price:830, number:'9', color:'#fb090b', accent:'#000000', glow:'#ff2222', nose:'#ffffff', bodyGrad:['#000000','#fb090b','#000000'] },
+    { id:'fb_arsenal', name:'Арсенал', rarity:'epic', price:840, number:'14', color:'#ef0107', accent:'#ffffff', glow:'#ff4444', nose:'#9c824a', bodyGrad:['#990000','#ef0107','#ffffff'] },
+    { id:'fb_city', name:'Ман Сити', rarity:'epic', price:850, number:'9', color:'#6cabdd', accent:'#ffffff', glow:'#a8d8ff', nose:'#1c2c5b', bodyGrad:['#1c2c5b','#6cabdd','#ffffff'] },
+    { id:'fb_dortmund', name:'Боруссия Д', rarity:'epic', price:860, number:'11', color:'#fde100', accent:'#000000', glow:'#ffff44', nose:'#000000', bodyGrad:['#111111','#fde100','#111111'] },
+    { id:'fb_inter', name:'Интер', rarity:'epic', price:870, number:'10', color:'#010e80', accent:'#000000', glow:'#3366ff', nose:'#ffffff', bodyGrad:['#000000','#010e80','#000000'] },
+    { id:'fb_atl', name:'Атлетико', rarity:'epic', price:880, number:'7', color:'#cb3524', accent:'#ffffff', glow:'#ff5544', nose:'#272e61', bodyGrad:['#272e61','#cb3524','#ffffff'] },
+    { id:'fb_spurs', name:'Тоттенхэм', rarity:'epic', price:890, number:'7', color:'#ffffff', accent:'#132257', glow:'#88aaff', nose:'#132257', bodyGrad:['#132257','#ffffff','#dce4f0'] },
+    { id:'fb_napoli', name:'Наполи', rarity:'epic', price:895, number:'9', color:'#12a0d7', accent:'#ffffff', glow:'#55ccff', nose:'#003366', bodyGrad:['#003c71','#12a0d7','#ffffff'] },
+    { id:'fb_ajax', name:'Аякс', rarity:'epic', price:900, number:'14', color:'#d2122e', accent:'#ffffff', glow:'#ff4455', nose:'#ffffff', bodyGrad:['#ffffff','#d2122e','#ffffff'] },
+
+    // МИФИЧЕСКИЕ (30)
+    { id:'m_aurora', name:'Аврора', rarity:'mythic', price:950, color:'#00d4aa', accent:'#7b2cbf', glow:'#00ffcc', nose:'#ff00ff', bodyGrad:['#10002b','#00d4aa','#7b2cbf'] },
+    { id:'m_eclipse', name:'Затмение', rarity:'mythic', price:960, color:'#1a1a2e', accent:'#ff9f1c', glow:'#ff6b00', nose:'#ffd166', bodyGrad:['#000000','#1a1a2e','#ff9f1c'] },
+    { id:'m_sakura', name:'Сакура', rarity:'mythic', price:970, color:'#ff8fab', accent:'#ffffff', glow:'#ffb3c6', nose:'#fb6f92', bodyGrad:['#c9184a','#ffb3c6','#ffe5ec'] },
+    { id:'m_thunder', name:'Гроза', rarity:'mythic', price:980, color:'#2b2d42', accent:'#ffd60a', glow:'#00b4d8', nose:'#ffffff', bodyGrad:['#14213d','#0077b6','#ffd60a'] },
+    { id:'m_magma', name:'Магма', rarity:'mythic', price:990, color:'#370617', accent:'#ff4800', glow:'#ff8500', nose:'#ffea00', bodyGrad:['#03071e','#dc2f02','#ffba08'] },
+    { id:'m_frost', name:'Мороз', rarity:'mythic', price:1000, color:'#48cae4', accent:'#ffffff', glow:'#90e0ef', nose:'#0077b6', bodyGrad:['#023e8a','#48cae4','#caf0f8'] },
+    { id:'m_venom', name:'Яд', rarity:'mythic', price:1010, color:'#2d6a4f', accent:'#b7e4c7', glow:'#70e000', nose:'#ccff33', bodyGrad:['#081c15','#40916c','#9ef01a'] },
+    { id:'m_nebula', name:'Туманность', rarity:'mythic', price:1020, color:'#5a189a', accent:'#ff006e', glow:'#8338ec', nose:'#3a86ff', bodyGrad:['#240046','#9d4edd','#ff006e'] },
+    { id:'m_lotus', name:'Лотос', rarity:'mythic', price:1030, color:'#e0aaff', accent:'#ff758f', glow:'#c77dff', nose:'#fff0f3', bodyGrad:['#5a189a','#e0aaff','#ff758f'] },
+    { id:'m_solar', name:'Солярис', rarity:'mythic', price:1040, color:'#f77f00', accent:'#fcbf49', glow:'#eae2b7', nose:'#d62828', bodyGrad:['#d62828','#f77f00','#fcbf49'] },
+    { id:'m_ocean', name:'Океан', rarity:'mythic', price:1050, color:'#0077b6', accent:'#00f5d4', glow:'#00bbf9', nose:'#ffffff', bodyGrad:['#03045e','#0077b6','#00f5d4'] },
+    { id:'m_ruby', name:'Рубин', rarity:'mythic', price:1060, color:'#a4161a', accent:'#ffccd5', glow:'#e5383b', nose:'#ffffff', bodyGrad:['#660708','#ba181b','#ff4d6d'] },
+    { id:'m_sapphire', name:'Сапфир', rarity:'mythic', price:1070, color:'#003566', accent:'#4cc9f0', glow:'#4361ee', nose:'#ffffff', bodyGrad:['#000814','#003566','#4cc9f0'] },
+    { id:'m_jade', name:'Нефрит', rarity:'mythic', price:1080, color:'#1b4332', accent:'#74c69d', glow:'#52b788', nose:'#d8f3dc', bodyGrad:['#081c15','#2d6a4f','#95d5b2'] },
+    { id:'m_opal', name:'Опал', rarity:'mythic', price:1090, color:'#90e0ef', accent:'#ffafcc', glow:'#cdb4db', nose:'#bde0fe', bodyGrad:['#a2d2ff','#ffafcc','#cdb4db'] },
+    { id:'m_obsidian', name:'Обсидиан', rarity:'mythic', price:1100, color:'#161a1d', accent:'#a855f7', glow:'#7e22ce', nose:'#e9d5ff', bodyGrad:['#0b090a','#161a1d','#581c87'] },
+    { id:'m_pearl', name:'Жемчуг', rarity:'mythic', price:1110, color:'#f8f9fa', accent:'#adb5bd', glow:'#e0aaff', nose:'#ffccd5', bodyGrad:['#dee2e6','#ffffff','#f3d5b5'] },
+    { id:'m_copper', name:'Медь', rarity:'mythic', price:1120, color:'#b87333', accent:'#ffe5b4', glow:'#ff9f1c', nose:'#fff3b0', bodyGrad:['#5c2c06','#b87333','#e09f3e'] },
+    { id:'m_crystal', name:'Кристалл', rarity:'mythic', price:1130, color:'#72efdd', accent:'#ffffff', glow:'#64dfdf', nose:'#80ffdb', bodyGrad:['#5e60ce','#48bfe3','#80ffdb'] },
+    { id:'m_inferno', name:'Инферно', rarity:'mythic', price:1140, color:'#9d0208', accent:'#ffba08', glow:'#dc2f02', nose:'#ffffff', bodyGrad:['#370617','#d00000','#faa307'] },
+    { id:'m_cyber', name:'Киберпанк', rarity:'mythic', price:1150, color:'#f72585', accent:'#4cc9f0', glow:'#7209b7', nose:'#fee440', bodyGrad:['#3a0ca3','#f72585','#4cc9f0'] },
+    { id:'m_storm', name:'Шторм', rarity:'mythic', price:1155, color:'#495057', accent:'#ffd166', glow:'#06d6a0', nose:'#118ab2', bodyGrad:['#212529','#6c757d','#ffd166'] },
+    { id:'m_mirage', name:'Мираж', rarity:'mythic', price:1160, color:'#f4a261', accent:'#2a9d8f', glow:'#e9c46a', nose:'#e76f51', bodyGrad:['#264653','#2a9d8f','#f4a261'] },
+    { id:'m_comet', name:'Комета', rarity:'mythic', price:1165, color:'#00bbf9', accent:'#fee440', glow:'#00f5d4', nose:'#ffffff', bodyGrad:['#001233','#00bbf9','#fee440'] },
+    { id:'m_moon', name:'Лунный свет', rarity:'mythic', price:1170, color:'#c7d2fe', accent:'#818cf8', glow:'#e0e7ff', nose:'#ffffff', bodyGrad:['#1e1b4b','#6366f1','#e0e7ff'] },
+    { id:'m_bmoon', name:'Кровавая луна', rarity:'mythic', price:1172, color:'#7f1d1d', accent:'#f87171', glow:'#ef4444', nose:'#fecaca', bodyGrad:['#450a0a','#b91c1c','#fca5a5'] },
+    { id:'m_matrix', name:'Матрица', rarity:'mythic', price:1175, color:'#052e16', accent:'#22c55e', glow:'#4ade80', nose:'#bbf7d0', bodyGrad:['#000000','#14532d','#22c55e'] },
+    { id:'m_zenith', name:'Зенит', rarity:'mythic', price:1178, color:'#0284c7', accent:'#fde047', glow:'#38bdf8', nose:'#ffffff', bodyGrad:['#082f49','#0284c7','#fde047'] },
+    { id:'m_vortex', name:'Вихрь', rarity:'mythic', price:1179, color:'#6d28d9', accent:'#2dd4bf', glow:'#a78bfa', nose:'#f472b6', bodyGrad:['#2e1065','#7c3aed','#2dd4bf'] },
+    { id:'m_quantum', name:'Квант', rarity:'mythic', price:1180, color:'#0f172a', accent:'#38bdf8', glow:'#f43f5e', nose:'#fde047', bodyGrad:['#020617','#1d4ed8','#f43f5e'] },
+
+    // ЛЕГЕНДАРНЫЕ + НОВОГОДНИЕ (15)
+    { id:'golden', name:'Золотой', rarity:'legendary', price:1500, color:'#c8a020', accent:'#ffd700', glow:'#ffcc00', nose:'#ffee44', bodyGrad:['#a08010','#ffd700','#806000'] },
+    { id:'void', name:'Пустота', rarity:'legendary', price:1700, color:'#4a2a6a', accent:'#c040ff', glow:'#a020ff', nose:'#ff40ff', bodyGrad:['#2a1a3a','#6a3a9a','#1a0a2a'] },
+    { id:'flame', name:'Пламя', rarity:'legendary', price:1900, color:'#8a4a1a', accent:'#ffaa00', glow:'#ff6600', nose:'#ffff40', bodyGrad:['#6a2a0a','#e08020','#4a1a00'] },
+    { id:'ny_santa', name:'Новый год: Дед Мороз', rarity:'legendary', price:1200, color:'#d62828', accent:'#ffffff', glow:'#ffd700', nose:'#ffe066', bodyGrad:['#9e1010','#e63946','#7a0a0a'], special:'santa' },
+    { id:'ny_tree', name:'Новый год: Ёлка', rarity:'legendary', price:1200, adventOnly:true, color:'#1f7a3e', accent:'#ff4444', glow:'#ffd700', nose:'#ffd700', bodyGrad:['#0f4d25','#2da356','#0b3319'], special:'tree' },
+    { id:'l_titan', name:'Титан', rarity:'legendary', price:1300, color:'#94a3b8', accent:'#f8fafc', glow:'#38bdf8', nose:'#ffffff', bodyGrad:['#334155','#94a3b8','#f1f5f9'] },
+    { id:'l_emperor', name:'Император', rarity:'legendary', price:1400, color:'#7e22ce', accent:'#facc15', glow:'#d946ef', nose:'#fde047', bodyGrad:['#3b0764','#7e22ce','#facc15'] },
+    { id:'l_kronos', name:'Кронос', rarity:'legendary', price:1600, color:'#0e7490', accent:'#fde047', glow:'#22d3ee', nose:'#ffffff', bodyGrad:['#164e63','#0891b2','#fde047'] },
+    { id:'l_galaxy', name:'Галактика', rarity:'legendary', price:1800, color:'#1e1b4b', accent:'#c084fc', glow:'#818cf8', nose:'#f472b6', bodyGrad:['#09090b','#312e81','#c084fc'] },
+    { id:'l_zeus', name:'Зевс', rarity:'legendary', price:2000, color:'#0284c7', accent:'#fef08a', glow:'#38bdf8', nose:'#ffffff', bodyGrad:['#0c4a6e','#0284c7','#fef08a'] },
+    { id:'l_hades', name:'Аид', rarity:'legendary', price:2100, color:'#0f172a', accent:'#14b8a6', glow:'#2dd4bf', nose:'#99f6e4', bodyGrad:['#000000','#0f172a','#14b8a6'] },
+    { id:'l_ares', name:'Арес', rarity:'legendary', price:2200, color:'#7f1d1d', accent:'#fbbf24', glow:'#ef4444', nose:'#fef08a', bodyGrad:['#450a0a','#991b1b','#fbbf24'] },
+    { id:'l_poseidon', name:'Посейдон', rarity:'legendary', price:2300, color:'#0369a1', accent:'#67e8f9', glow:'#0ea5e9', nose:'#ffffff', bodyGrad:['#082f49','#0369a1','#67e8f9'] },
+    { id:'l_apolo', name:'Аполлон', rarity:'legendary', price:2400, color:'#ca8a04', accent:'#fef9c3', glow:'#facc15', nose:'#ffffff', bodyGrad:['#713f12','#eab308','#fef9c3'] },
+    { id:'l_valkyrie', name:'Валькирия', rarity:'legendary', price:2500, color:'#be185d', accent:'#fbcfe8', glow:'#f472b6', nose:'#fde047', bodyGrad:['#500724','#db2777','#fbcfe8'] },
+
+    // УЛЬТРА-ЛЕГЕНДАРНЫЕ (4)
+    { id:'ul_flag', name:'Своя страна и цвет', rarity:'ultra', price:3500, color:'#1e90ff', accent:'#ffffff', glow:'#ffd700', nose:'#ffffff', bodyGrad:['#0a4080','#1e90ff','#052040'], ultraType:'flag' },
+    { id:'ul_rainbow', name:'Перелив', rarity:'ultra', price:4000, color:'#ff0080', accent:'#00ffff', glow:'#ffff00', nose:'#ffffff', bodyGrad:['#ff0080','#00ffcc','#7700ff'], ultraType:'rainbow' },
+    { id:'ul_strobe', name:'Чёткие вспышки', rarity:'ultra', price:4200, color:'#ff0000', accent:'#00ff00', glow:'#0000ff', nose:'#ffff00', bodyGrad:['#ff0000','#00ff00','#0000ff'], ultraType:'strobe' },
+    { id:'ul_chrono', name:'Хроно-Фантом (Стоп-время)', rarity:'ultra', price:5000, color:'#111827', accent:'#38bdf8', glow:'#00ffcc', nose:'#ffffff', bodyGrad:['#000000','#1e3a8a','#6b7280'], ultraType:'chrono' },
+  ];
+
+  const RARITY_LABEL = { common:'Обычный', epic:'Эпический', mythic:'Мифический', legendary:'Легендарный', ultra:'Ультра-лег.' };
+  const WIN_REWARD_COINS = 15, DUEL_WIN_COINS = 25, WIN_REWARD_MEDALS = 10, MEDALS_PER_ULTRA = 100, WINS_PER_SMALL_CRATE = 6;
+  const QUEST_DAY_MS = 24 * 60 * 60 * 1000;
+  const QUESTS = [
+    { id:'q1', wins:1, reward:15, label:'Выиграй 1 бой' },
+    { id:'q2', wins:2, reward:25, label:'Выиграй 2 боя' },
+    { id:'q3', wins:3, reward:35, label:'Выиграй 3 боя' },
+    { id:'q4', wins:4, reward:45, label:'Выиграй 4 боя' },
+    { id:'q5', wins:5, reward:60, label:'Выиграй 5 боёв' },
+    { id:'q6', wins:6, reward:100, label:'Выиграй 6 боёв' },
+  ];
+
+  const SAVE_KEY = 'shahed_save_full_v1';
+  let save = {
+    coins: 100, medals: 0, ultraCrates: 0, totalWins: 0, difficulty: 'medium',
+    owned: ['default'], equipped: 'default', ownedMaps: ['default'], equippedMap: 'default',
+    questCycleStart: Date.now(), dailyWins: 0, questClaimed: [], adventDay: 0, adventLastClaim: '',
+    playerName: 'Пилот', customColor: '#1e90ff', customFlag: '🇷🇺'
+  };
+
+  function loadSave() {
+    try {
+      const raw = storage.get(SAVE_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        Object.assign(save, p);
+        if (!Array.isArray(save.owned) || !save.owned.includes('default')) save.owned = ['default'];
+        if (!Array.isArray(save.ownedMaps) || !save.ownedMaps.includes('default')) save.ownedMaps = ['default'];
+        if (!Array.isArray(save.questClaimed)) save.questClaimed = [];
+      }
+    } catch(e) {}
+  }
+  function persistSave() { try { storage.set(SAVE_KEY, JSON.stringify(save)); } catch(e) {} }
+  function getSkin(id) { return SKINS.find(s => s.id === id) || SKINS[0]; }
+  function getMap(id) { return MAPS.find(m => m.id === id) || MAPS[0]; }
+  function getDiff() { return DIFFICULTIES.find(d => d.id === save.difficulty) || DIFFICULTIES[1]; }
+  function getSkinSpeed(skin) {
+    if (skin.price >= 2500) return 18;
+    if (skin.price >= 1200) return 15;
+    if (skin.price >= 400) return 12;
+    return 9;
+  }
+  function updateTopUI() {
+    coinCount.textContent = save.coins;
+    medalCount.textContent = save.medals;
+    ultraCount.textContent = save.ultraCrates;
+  }
+  function addMedalsAndCheckUltra(amount) {
+    save.medals += amount;
+    let earned = 0;
+    while (save.medals >= MEDALS_PER_ULTRA) {
+      save.medals -= MEDALS_PER_ULTRA;
+      save.ultraCrates += 1;
+      earned++;
+    }
+    return earned;
+  }
+  function checkQuestReset() {
+    if (Date.now() - save.questCycleStart >= QUEST_DAY_MS) {
+      save.questCycleStart = Date.now();
+      save.dailyWins = 0;
+      save.questClaimed = [];
+      persistSave();
+    }
+  }
+
+  let currentMode = 'shahed', gameActive = false, currentFilter = 'all';
+  let drone = { x:W/2, y:H/2, radius:16, vx:0, vy:0, friction:0.95, angle:0, health:100 };
+  let houses = [], explosions = [], bullets = [], aaUnits = [], patrolCars = [];
+  let score = 0, wantedLevel = 0;
+  let playerAA = null, enemyShahed = null, playerBullets = [], dashTimer = 60;
+  let chronoCooldown = 600, timeFreezeTimer = 0;
+  let duelBot = null, duelBall = null, duelPScore = 0, duelBScore = 0;
+  const GOAL_H = 180, GOAL_TOP = (H - GOAL_H) / 2, GOAL_BOT = GOAL_TOP + GOAL_H;
+
+  function generateHouses() {
+    const arr = [], cx = W/2, cy = H/2, safe = 120;
+    let att = 0;
+    while (arr.length < 24 && att < 4000) {
+      att++;
+      const w = 45 + Math.random()*40, h = 40 + Math.random()*40;
+      const x = Math.random()*(W - w), y = Math.random()*(H - h);
+      if (Math.hypot(x+w/2-cx, y+h/2-cy) < safe) continue;
+      if (arr.some(o => x < o.x+o.w+6 && x+w+6 > o.x && y < o.y+o.h+6 && y+h+6 > o.y)) continue;
+      arr.push({ x, y, w, h, color:`hsl(${200+Math.random()*40},50%,34%)`, roofColor:`hsl(${10+Math.random()*20},60%,38%)` });
+    }
+    return arr;
+  }
+  function spawnAA() {
+    aaUnits = [
+      {x:80,y:80,radius:14,cooldown:0,angle:0,speed:2.5},
+      {x:W-80,y:80,radius:14,cooldown:0,angle:0,speed:2.5},
+      {x:80,y:H-80,radius:14,cooldown:0,angle:0,speed:2.5},
+      {x:W-80,y:H-80,radius:14,cooldown:0,angle:0,speed:2.5},
+      {x:W/2,y:50,radius:14,cooldown:0,angle:0,speed:2.5}
+    ];
+  }
+  function spawnCars() {
+    patrolCars = [
+      {x:150,y:H-60,w:28,h:16,speed:3.0,cooldown:0,angle:0},
+      {x:W-150,y:H-60,w:28,h:16,speed:3.0,cooldown:0,angle:0},
+      {x:W/2,y:H-50,w:28,h:16,speed:3.0,cooldown:0,angle:0}
+    ];
+  }
+
+  function resetDuelPositions() {
+    drone = { x:180, y:H/2, radius:16, vx:0, vy:0, friction:0.93, angle:0, health:100 };
+    duelBot = { x:W-180, y:H/2, radius:16, vx:0, vy:0, angle:Math.PI, speed:5.4 * Math.min(1.25, getDiff().mult) };
+    duelBall = { x:W/2, y:H/2, radius:14, vx:0, vy:0 };
+  }
+
+  function resetGame() {
+    explosions = []; bullets = []; playerBullets = []; score = 0; wantedLevel = 0;
+    chronoCooldown = 600; timeFreezeTimer = 0;
+    deathScreen.style.display = 'none';
+    victoryScreen.classList.remove('show');
+    updateTopUI();
+
+    if (currentMode === 'shahed') {
+      drone = { x:W/2, y:H/2, radius:16, vx:0, vy:0, friction:0.95, angle:0, health:100 };
+      houses = generateHouses(); spawnAA(); spawnCars();
+      scoreHud.innerHTML = '💥 <span id="scoreDisplay">0</span>';
+      rightHud.innerHTML = '🏠 <span id="housesCount">' + houses.length + '</span>';
+      updateStarsHud();
+      gameHint.textContent = `🕹️ Сложность: ${getDiff().label} — уворачивайся от ПВО!`;
+    } else if (currentMode === 'aa') {
+      const sk = getSkin(save.equipped);
+      const maxSp = getSkinSpeed(sk);
+      houses = generateHouses();
+      playerAA = { x:W/2, y:H-100, radius:18, cooldown:0, angle:-Math.PI/2, speed:4.4 };
+      enemyShahed = { x:W/2, y:100, radius:16, vx:4, vy:3, angle:0, health:100, maxSp, accel:1.2 + (sk.price/2500)*1.5 };
+      dashTimer = 60 + Math.floor(Math.random()*60);
+      scoreHud.innerHTML = '🎯 <span id="scoreDisplay">0</span>';
+      starsHud.textContent = `⚡ Скорость: ${maxSp}`;
+      rightHud.innerHTML = '🏠 <span id="housesCount">' + houses.length + '</span>';
+      gameHint.textContent = '🎯 Сбей быстрый Шахед!';
+    } else {
+      duelPScore = 0; duelBScore = 0;
+      resetDuelPositions();
+      scoreHud.innerHTML = `⚽ ${duelPScore} : ${duelBScore}`;
+      starsHud.textContent = 'До 3 голов';
+      rightHud.innerHTML = '🤖 СЛОЖНЫЙ';
+      gameHint.textContent = '⚽ Пинай мяч в правые ворота!';
+    }
+    gameActive = true;
+  }
+
+  function updateStarsHud() {
+    let s = ''; for (let i=0;i<5;i++) s += i<wantedLevel?'★':'☆';
+    starsHud.textContent = s;
+  }
+
+  const joy = document.getElementById('joystick'), stick = document.getElementById('stick');
+  let joyActive = false, joyVec = {x:0,y:0}, mouseDown = false;
+  const JOY_RADIUS = 46;
+  function updateJoy(cx, cy) {
+    const r = joy.getBoundingClientRect();
+    let dx = cx - (r.left + r.width/2), dy = cy - (r.top + r.height/2);
+    const d = Math.hypot(dx, dy);
+    if (d > JOY_RADIUS) { dx = dx/d*JOY_RADIUS; dy = dy/d*JOY_RADIUS; }
+    stick.style.transform = `translate(${dx}px,${dy}px)`;
+    joyVec.x = dx/JOY_RADIUS; joyVec.y = dy/JOY_RADIUS;
+  }
+  function resetJoy() { stick.style.transform = 'translate(0px,0px)'; joyVec.x = 0; joyVec.y = 0; joyActive = false; }
+  joy.addEventListener('touchstart', e => { e.preventDefault(); joyActive = true; updateJoy(e.touches[0].clientX, e.touches[0].clientY); }, {passive:false});
+  joy.addEventListener('touchmove', e => { e.preventDefault(); if (joyActive) updateJoy(e.touches[0].clientX, e.touches[0].clientY); }, {passive:false});
+  joy.addEventListener('touchend', e => { e.preventDefault(); resetJoy(); }, {passive:false});
+  joy.addEventListener('mousedown', e => { e.preventDefault(); mouseDown = true; joyActive = true; updateJoy(e.clientX, e.clientY); });
+  window.addEventListener('mousemove', e => { if (mouseDown) updateJoy(e.clientX, e.clientY); });
+  window.addEventListener('mouseup', () => { if (mouseDown) { mouseDown = false; resetJoy(); } });
+
+  function updateDrone() {
+    drone.vx = (drone.vx + joyVec.x * 0.55) * drone.friction;
+    drone.vy = (drone.vy + joyVec.y * 0.55) * drone.friction;
+    const sp = Math.hypot(drone.vx, drone.vy), maxSp = 6.5;
+    if (sp > maxSp) { drone.vx = drone.vx/sp*maxSp; drone.vy = drone.vy/sp*maxSp; }
+    drone.x = Math.max(drone.radius, Math.min(W-drone.radius, drone.x + drone.vx));
+    drone.y = Math.max(drone.radius, Math.min(H-drone.radius, drone.y + drone.vy));
+    if (sp > 0.3) drone.angle = Math.atan2(drone.vy, drone.vx);
+  }
+
+  function checkHouseCollisions() {
+    for (let i=houses.length-1; i>=0; i--) {
+      const h = houses[i];
+      const cx = Math.max(h.x, Math.min(drone.x, h.x+h.w));
+      const cy = Math.max(h.y, Math.min(drone.y, h.y+h.h));
+      if (Math.hypot(drone.x-cx, drone.y-cy) < drone.radius) {
+        score++; wantedLevel = Math.min(5, wantedLevel+1); updateStarsHud();
+        const el = scoreHud.querySelector('span'); if (el) el.textContent = score;
+        for (let k=0;k<7;k++) explosions.push({x:drone.x+(Math.random()-0.5)*30,y:drone.y+(Math.random()-0.5)*30,radius:4,maxRadius:50+Math.random()*50,alpha:1,speed:0.03});
+        houses.splice(i,1);
+        const hEl = rightHud.querySelector('span'); if (hEl) hEl.textContent = houses.length;
+        drone.vx *= 0.85; drone.vy *= 0.85;
+        if (houses.length === 0) onVictory();
+      }
+    }
+  }
+
+  function onVictory() {
+    gameActive = false; checkQuestReset();
+    save.dailyWins += 1; save.totalWins += 1;
+    const rewardCoins = currentMode === 'duel' ? DUEL_WIN_COINS : WIN_REWARD_COINS;
+    save.coins += rewardCoins;
+    const ultraEarned = addMedalsAndCheckUltra(WIN_REWARD_MEDALS);
+    const bonusCrate = (save.totalWins % WINS_PER_SMALL_CRATE === 0);
+    persistSave(); updateTopUI();
+    victoryTitle.textContent = currentMode === 'aa' ? '🏆 ШАХЕД СБИТ!' : (currentMode === 'duel' ? '🏆 ПОБЕДА В ДУЭЛИ!' : '🏆 ПОБЕДА!');
+    victoryReward.textContent = `+${rewardCoins} 🪙 · +${WIN_REWARD_MEDALS} 🎖️` + (ultraEarned>0?` · +${ultraEarned} 🌟 ультра!`:'') + (bonusCrate?' · 🎁 Мал. ящик!':'');
+    victoryScreen.classList.add('show');
+    if (bonusCrate) setTimeout(() => openCrate('small', true), 600);
+  }
+
+  function updateAA() {
+    const dm = getDiff().mult;
+    const agg = (0.5 + wantedLevel*0.22) * dm;
+    for (let aa of aaUnits) {
+      const dx = drone.x - aa.x, dy = drone.y - aa.y, d = Math.hypot(dx,dy)||1;
+      aa.angle = Math.atan2(dy,dx);
+      if (d > 60) { aa.x += dx/d*aa.speed*(0.75+wantedLevel*0.18)*dm; aa.y += dy/d*aa.speed*(0.75+wantedLevel*0.18)*dm; }
+      aa.cooldown--;
+      if (aa.cooldown <= 0 && d < 480) {
+        aa.cooldown = Math.max(18, Math.floor(45/agg));
+        const ang = Math.atan2(dy,dx) + (Math.random()-0.5)*0.22;
+        bullets.push({x:aa.x,y:aa.y,vx:Math.cos(ang)*6.5*dm,vy:Math.sin(ang)*6.5*dm,radius:3,life:140,color:'#ffaa00'});
+      }
+    }
+    for (let i=0;i<aaUnits.length;i++) for (let j=i+1;j<aaUnits.length;j++) {
+      let dx = aaUnits[j].x-aaUnits[i].x, dy = aaUnits[j].y-aaUnits[i].y, d = Math.hypot(dx,dy)||0.01;
+      if (d < 70) { const ov=(70-d)/2; aaUnits[i].x-=dx/d*ov; aaUnits[i].y-=dy/d*ov; aaUnits[j].x+=dx/d*ov; aaUnits[j].y+=dy/d*ov; }
+    }
+    aaUnits.forEach(a => { a.x=Math.max(20,Math.min(W-20,a.x)); a.y=Math.max(20,Math.min(H-20,a.y)); });
+  }
+
+  function updateCars() {
+    const dm = getDiff().mult;
+    for (let c of patrolCars) {
+      const dx = drone.x-c.x, dy = drone.y-c.y, d = Math.hypot(dx,dy)||1;
+      c.angle = Math.atan2(dy,dx);
+      if (d > 50) { c.x = Math.max(20,Math.min(W-20,c.x+dx/d*c.speed*dm)); c.y = Math.max(20,Math.min(H-20,c.y+dy/d*c.speed*dm)); }
+      c.cooldown--;
+      if (c.cooldown<=0 && d<320 && wantedLevel>=1) {
+        c.cooldown = Math.max(16, Math.floor(35/dm));
+        const ang = Math.atan2(dy,dx) + (Math.random()-0.5)*0.2;
+        bullets.push({x:c.x,y:c.y,vx:Math.cos(ang)*6*dm,vy:Math.sin(ang)*6*dm,radius:2.5,life:120,color:'#ff5555'});
+      }
+    }
+  }
+
+  function updateBullets() {
+    for (let i=bullets.length-1; i>=0; i--) {
+      const b = bullets[i]; b.x+=b.vx; b.y+=b.vy; b.life--;
+      if (Math.hypot(b.x-drone.x, b.y-drone.y) < drone.radius+b.radius) {
+        drone.health -= 18;
+        explosions.push({x:b.x,y:b.y,radius:6,maxRadius:26,alpha:0.9,speed:0.04});
+        bullets.splice(i,1);
+        if (drone.health<=0) { gameActive=false; deathTitle.textContent='💀 СБИТ'; deathScreen.style.display='flex'; }
+        continue;
+      }
+      if (b.life<=0 || b.x<-20 || b.x>W+20 || b.y<-20 || b.y>H+20) bullets.splice(i,1);
+    }
+  }
+
+  function updateAAMode() {
+    playerAA.x = Math.max(30, Math.min(W-30, playerAA.x + joyVec.x*playerAA.speed));
+    playerAA.y = Math.max(30, Math.min(H-30, playerAA.y + joyVec.y*playerAA.speed));
+    if (enemyShahed) {
+      const dx = enemyShahed.x-playerAA.x, dy = enemyShahed.y-playerAA.y;
+      playerAA.angle = Math.atan2(dy,dx);
+      playerAA.cooldown--;
+      if (playerAA.cooldown<=0 && Math.hypot(dx,dy)<480) {
+        playerAA.cooldown = 15;
+        const ang = playerAA.angle + (Math.random()-0.5)*0.08;
+        playerBullets.push({x:playerAA.x,y:playerAA.y,vx:Math.cos(ang)*10.5,vy:Math.sin(ang)*10.5,radius:3.5,life:100,color:'#ffaa00'});
+      }
+      enemyShahed.vx += (Math.random()-0.5)*enemyShahed.accel;
+      enemyShahed.vy += (Math.random()-0.5)*enemyShahed.accel;
+      dashTimer--;
+      if (dashTimer<=0) {
+        dashTimer = 60 + Math.floor(Math.random()*60);
+        const da = Math.random()*Math.PI*2;
+        enemyShahed.vx += Math.cos(da)*enemyShahed.maxSp*0.75;
+        enemyShahed.vy += Math.sin(da)*enemyShahed.maxSp*0.75;
+      }
+      const sp = Math.hypot(enemyShahed.vx, enemyShahed.vy);
+      if (sp > enemyShahed.maxSp) { enemyShahed.vx = enemyShahed.vx/sp*enemyShahed.maxSp; enemyShahed.vy = enemyShahed.vy/sp*enemyShahed.maxSp; }
+      enemyShahed.x += enemyShahed.vx; enemyShahed.y += enemyShahed.vy;
+      if (enemyShahed.x<28 || enemyShahed.x>W-28) { enemyShahed.vx*=-1; enemyShahed.x=Math.max(28,Math.min(W-28,enemyShahed.x)); }
+      if (enemyShahed.y<28 || enemyShahed.y>H-28) { enemyShahed.vy*=-1; enemyShahed.y=Math.max(28,Math.min(H-28,enemyShahed.y)); }
+      enemyShahed.angle = Math.atan2(enemyShahed.vy, enemyShahed.vx);
+      starsHud.textContent = `⚡ Скорость: ${sp.toFixed(0)}`;
+
+      for (let i=houses.length-1;i>=0;i--) {
+        const h=houses[i], cx=Math.max(h.x,Math.min(enemyShahed.x,h.x+h.w)), cy=Math.max(h.y,Math.min(enemyShahed.y,h.y+h.h));
+        if (Math.hypot(enemyShahed.x-cx,enemyShahed.y-cy)<enemyShahed.radius) {
+          explosions.push({x:enemyShahed.x,y:enemyShahed.y,radius:6,maxRadius:45,alpha:1,speed:0.03});
+          houses.splice(i,1); score++;
+          const sEl=scoreHud.querySelector('span'); if(sEl) sEl.textContent=score;
+          const hEl=rightHud.querySelector('span'); if(hEl) hEl.textContent=houses.length;
+        }
+      }
+      if (houses.length===0) { gameActive=false; deathTitle.textContent='💀 ГОРОД РАЗРУШЕН'; deathScreen.style.display='flex'; }
+    }
+    for (let i=playerBullets.length-1;i>=0;i--) {
+      const b=playerBullets[i]; b.x+=b.vx; b.y+=b.vy; b.life--;
+      if (enemyShahed && Math.hypot(b.x-enemyShahed.x,b.y-enemyShahed.y)<enemyShahed.radius+b.radius) {
+        enemyShahed.health-=20;
+        explosions.push({x:b.x,y:b.y,radius:6,maxRadius:28,alpha:0.9,speed:0.04});
+        playerBullets.splice(i,1);
+        if (enemyShahed.health<=0) { enemyShahed=null; onVictory(); }
+        continue;
+      }
+      if (b.life<=0 || b.x<-20 || b.x>W+20 || b.y<-20 || b.y>H+20) playerBullets.splice(i,1);
+    }
+  }
+
+  function updateDuelMode() {
+    updateDrone();
+    const tx = duelBall.x > W*0.25 ? duelBall.x + 18 : W - 120;
+    const ty = duelBall.x > W*0.25 ? duelBall.y : Math.max(GOAL_TOP+20, Math.min(GOAL_BOT-20, duelBall.y));
+    const bdx = tx - duelBot.x, bdy = ty - duelBot.y, bd = Math.hypot(bdx, bdy) || 1;
+    duelBot.vx = (bdx/bd)*duelBot.speed; duelBot.vy = (bdy/bd)*duelBot.speed;
+    duelBot.x = Math.max(30, Math.min(W-30, duelBot.x+duelBot.vx));
+    duelBot.y = Math.max(30, Math.min(H-30, duelBot.y+duelBot.vy));
+    duelBot.angle = Math.atan2(duelBot.vy, duelBot.vx);
+
+    [drone, duelBot].forEach((p, idx) => {
+      const dx = duelBall.x-p.x, dy = duelBall.y-p.y, d = Math.hypot(dx,dy)||0.01, minD = duelBall.radius+p.radius;
+      if (d < minD) {
+        const nx=dx/d, ny=dy/d, kick = idx===0?9.5:8.8;
+        duelBall.vx = nx*kick + (p.vx||0)*0.45;
+        duelBall.vy = ny*kick + (p.vy||0)*0.45;
+        duelBall.x = p.x + nx*(minD+1); duelBall.y = p.y + ny*(minD+1);
+      }
+    });
+    duelBall.x += duelBall.vx; duelBall.y += duelBall.vy;
+    duelBall.vx *= 0.985; duelBall.vy *= 0.985;
+    if (duelBall.y<duelBall.radius) { duelBall.y=duelBall.radius; duelBall.vy*=-0.9; }
+    if (duelBall.y>H-duelBall.radius) { duelBall.y=H-duelBall.radius; duelBall.vy*=-0.9; }
+    const inGoal = duelBall.y>GOAL_TOP && duelBall.y<GOAL_BOT;
+    if (duelBall.x>W-duelBall.radius) {
+      if (inGoal) { duelPScore++; scoreHud.innerHTML=`⚽ ${duelPScore} : ${duelBScore}`; if (duelPScore>=3) onVictory(); else resetDuelPositions(); }
+      else { duelBall.x=W-duelBall.radius; duelBall.vx*=-0.9; }
+    }
+    if (duelBall.x<duelBall.radius) {
+      if (inGoal) { duelBScore++; scoreHud.innerHTML=`⚽ ${duelPScore} : ${duelBScore}`; if (duelBScore>=3) { gameActive=false; deathTitle.textContent='💀 ПОРАЖЕНИЕ 3 ГОЛА'; deathScreen.style.display='flex'; } else resetDuelPositions(); }
+      else { duelBall.x=duelBall.radius; duelBall.vx*=-0.9; }
+    }
+  }
+
+  function updateExplosions() {
+    for (let i=explosions.length-1; i>=0; i--) {
+      const e=explosions[i]; e.radius+=e.speed*5; e.alpha-=e.speed*1.3;
+      if (e.alpha<=0.02 || e.radius>e.maxRadius) explosions.splice(i,1);
+    }
+  }
+
+  function drawShahedWithSkin(targetCtx, x, y, angle, skin, scale) {
+    const s = scale || 1, now = Date.now();
+    targetCtx.save(); targetCtx.translate(x, y); targetCtx.rotate(angle); targetCtx.scale(s, s);
+    let c0=skin.bodyGrad[0], c1=skin.bodyGrad[1], c2=skin.bodyGrad[2], mainC=skin.color, accC=skin.accent, glowC=skin.glow;
+
+    if (skin.ultraType === 'flag') {
+      mainC = save.customColor || '#1e90ff'; c0=mainC; c1=mainC; c2='#111111';
+    } else if (skin.ultraType === 'rainbow') {
+      const h = (now*0.18)%360;
+      c0=`hsl(${h},100%,45%)`; c1=`hsl(${(h+90)%360},100%,55%)`; c2=`hsl(${(h+180)%360},100%,45%)`;
+      mainC=c1; glowC=`hsl(${(h+60)%360},100%,60%)`;
+    } else if (skin.ultraType === 'strobe') {
+      const pal = ['#ff0040','#00ff66','#00aaff','#ffee00','#ff00ff'];
+      const idx = Math.floor(now/110)%pal.length;
+      mainC=pal[idx]; c0=pal[idx]; c1='#ffffff'; c2=pal[(idx+2)%pal.length]; glowC=mainC;
+    } else if (skin.ultraType === 'chrono') {
+      const pal = ['#38bdf8','#1d4ed8','#000000','#6b7280'];
+      const idx = Math.floor(now/140)%pal.length;
+      mainC=pal[idx]; c0=pal[idx]; c1=pal[(idx+1)%4]; c2=pal[(idx+2)%4];
+      glowC=['#00ffcc','#ff00ff','#38bdf8','#ffd700'][idx];
+      targetCtx.globalAlpha = 0.72;
+    }
+
+    targetCtx.shadowColor=glowC||'#000'; targetCtx.shadowBlur=skin.ultraType==='chrono'?22:14;
+    targetCtx.beginPath();
+    targetCtx.moveTo(22,0); targetCtx.lineTo(-14,-16); targetCtx.lineTo(-8,0); targetCtx.lineTo(-14,16); targetCtx.closePath();
+    const bg=targetCtx.createLinearGradient(-14,-16,22,16);
+    bg.addColorStop(0,c0); bg.addColorStop(0.5,c1); bg.addColorStop(1,c2);
+    targetCtx.fillStyle=bg; targetCtx.fill();
+    targetCtx.strokeStyle=skin.ultraType==='chrono'?glowC:'#a0a8b0';
+    targetCtx.lineWidth=skin.ultraType==='chrono'?2.6:1.4; targetCtx.stroke();
+
+    targetCtx.beginPath(); targetCtx.moveTo(20,0); targetCtx.lineTo(-2,-4); targetCtx.lineTo(-6,0); targetCtx.lineTo(-2,4); targetCtx.closePath();
+    targetCtx.fillStyle=mainC; targetCtx.fill();
+    targetCtx.beginPath(); targetCtx.arc(21,0,3,0,Math.PI*2); targetCtx.fillStyle=skin.nose; targetCtx.fill();
+
+    const spin = now*0.03;
+    targetCtx.strokeStyle='#d0e0f0'; targetCtx.lineWidth=2;
+    for (let i=0;i<2;i++) {
+      const a=spin+i*Math.PI;
+      targetCtx.beginPath(); targetCtx.moveTo(-18,0); targetCtx.lineTo(-18+Math.cos(a)*10,Math.sin(a)*10); targetCtx.stroke();
+    }
+    targetCtx.shadowBlur=0; targetCtx.strokeStyle=accC; targetCtx.lineWidth=1.5;
+    targetCtx.beginPath(); targetCtx.moveTo(-6,-10); targetCtx.lineTo(4,-4); targetCtx.moveTo(-6,10); targetCtx.lineTo(4,4); targetCtx.stroke();
+
+    if (skin.ultraType === 'flag') {
+      targetCtx.save(); targetCtx.rotate(Math.PI/2);
+      targetCtx.font='13px sans-serif'; targetCtx.textAlign='center'; targetCtx.textBaseline='middle';
+      targetCtx.fillText(save.customFlag||'🇷🇺',0,3); targetCtx.restore();
+    } else if (skin.number) {
+      targetCtx.save(); targetCtx.rotate(Math.PI/2);
+      targetCtx.fillStyle='#000000'; targetCtx.font='900 10px system-ui'; targetCtx.textAlign='center'; targetCtx.textBaseline='middle';
+      targetCtx.fillText(skin.number, 0, 2);
+      targetCtx.fillStyle='#ffffff'; targetCtx.fillText(skin.number, 0, 1);
+      targetCtx.restore();
+    } else if (skin.special === 'tree') {
+      targetCtx.fillStyle='#ffd700'; targetCtx.beginPath(); targetCtx.arc(0,-6,2.2,0,Math.PI*2); targetCtx.arc(0,6,2.2,0,Math.PI*2); targetCtx.fill();
+      targetCtx.fillStyle='#ff3344'; targetCtx.beginPath(); targetCtx.arc(-5,0,2.2,0,Math.PI*2); targetCtx.fill();
+    }
+    targetCtx.restore();
+  }
+
+  function draw() {
+    const m = getMap(save.equippedMap);
+    const grad = ctx.createLinearGradient(0,0,0,H); grad.addColorStop(0,m.bg1); grad.addColorStop(1,m.bg2);
+    ctx.fillStyle = grad; ctx.fillRect(0,0,W,H);
+
+    if (currentMode === 'duel') {
+      ctx.strokeStyle='#ffffffaa'; ctx.lineWidth=4; ctx.strokeRect(12,12,W-24,H-24);
+      ctx.beginPath(); ctx.moveTo(W/2,12); ctx.lineTo(W/2,H-12); ctx.stroke();
+      ctx.beginPath(); ctx.arc(W/2,H/2,70,0,Math.PI*2); ctx.stroke();
+      ctx.fillStyle='rgba(30,144,255,0.45)'; ctx.fillRect(0,GOAL_TOP,14,GOAL_H);
+      ctx.fillStyle='rgba(255,60,60,0.45)'; ctx.fillRect(W-14,GOAL_TOP,14,GOAL_H);
+      ctx.beginPath(); ctx.arc(duelBall.x,duelBall.y,duelBall.radius,0,Math.PI*2);
+      ctx.fillStyle='#fff'; ctx.fill(); ctx.strokeStyle='#111'; ctx.lineWidth=2.5; ctx.stroke();
+      drawShahedWithSkin(ctx,drone.x,drone.y,drone.angle,getSkin(save.equipped),1.05);
+      drawShahedWithSkin(ctx,duelBot.x,duelBot.y,duelBot.angle,{color:'#cc2020',accent:'#ffd700',glow:'#ff0000',nose:'#ffff00',bodyGrad:['#5a0a0a','#cc2020','#3a0505']},1.05);
+    } else {
+      if (m.football) {
+        ctx.strokeStyle='rgba(255,255,255,0.35)'; ctx.lineWidth=3;
+        ctx.strokeRect(20,20,W-40,H-40);
+        ctx.beginPath(); ctx.moveTo(W/2,20); ctx.lineTo(W/2,H-20); ctx.stroke();
+        ctx.beginPath(); ctx.arc(W/2,H/2,65,0,Math.PI*2); ctx.stroke();
+      }
+      for (let h of houses) {
+        ctx.fillStyle='rgba(0,0,0,0.4)'; ctx.fillRect(h.x+5,h.y+5,h.w,h.h);
+        ctx.fillStyle=h.color; ctx.fillRect(h.x,h.y,h.w,h.h);
+        ctx.fillStyle=h.roofColor;
+        ctx.beginPath(); ctx.moveTo(h.x-3,h.y); ctx.lineTo(h.x+h.w/2,h.y-12); ctx.lineTo(h.x+h.w+3,h.y); ctx.closePath(); ctx.fill();
+        ctx.fillStyle='#ffd966'; ctx.fillRect(h.x+8,h.y+10,8,8); if (h.w>55) ctx.fillRect(h.x+h.w-16,h.y+10,8,8);
+      }
+      if (currentMode === 'shahed') {
+        for (let aa of aaUnits) {
+          ctx.save(); ctx.translate(aa.x,aa.y); ctx.rotate(aa.angle);
+          ctx.fillStyle='#1f2e1f'; ctx.fillRect(-15,-12,30,24);
+          ctx.fillStyle='#3a5a3a'; ctx.beginPath(); ctx.arc(0,0,10,0,Math.PI*2); ctx.fill();
+          ctx.strokeStyle='#b0b898'; ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(6,-3); ctx.lineTo(24,-3); ctx.moveTo(6,3); ctx.lineTo(24,3); ctx.stroke();
+          ctx.restore();
+        }
+        for (let c of patrolCars) {
+          ctx.save(); ctx.translate(c.x,c.y); ctx.rotate(c.angle);
+          ctx.fillStyle='#2a3a5a'; ctx.fillRect(-14,-8,28,16);
+          ctx.fillStyle=(Math.sin(Date.now()*0.015)>0)?'#ff3030':'#3080ff';
+          ctx.beginPath(); ctx.arc(-4,0,3,0,Math.PI*2); ctx.fill(); ctx.restore();
+        }
+        for (let b of bullets) { ctx.fillStyle=b.color; ctx.beginPath(); ctx.arc(b.x,b.y,b.radius,0,Math.PI*2); ctx.fill(); }
+        if (gameActive) drawShahedWithSkin(ctx,drone.x,drone.y,drone.angle,getSkin(save.equipped),1);
+      } else {
+        if (playerAA) {
+          ctx.save(); ctx.translate(playerAA.x,playerAA.y); ctx.rotate(playerAA.angle);
+          ctx.fillStyle='#1a5a8a'; ctx.beginPath(); ctx.arc(0,0,18,0,Math.PI*2); ctx.fill();
+          ctx.strokeStyle='#d0e0f0'; ctx.lineWidth=5; ctx.beginPath(); ctx.moveTo(8,0); ctx.lineTo(30,0); ctx.stroke(); ctx.restore();
+        }
+        if (enemyShahed) {
+          drawShahedWithSkin(ctx,enemyShahed.x,enemyShahed.y,enemyShahed.angle,getSkin(save.equipped),1);
+          ctx.fillStyle='#00000080'; ctx.fillRect(enemyShahed.x-22,enemyShahed.y-30,44,5);
+          ctx.fillStyle='#40ff40'; ctx.fillRect(enemyShahed.x-22,enemyShahed.y-30,44*(enemyShahed.health/100),5);
+        }
+        for (let b of playerBullets) { ctx.fillStyle=b.color; ctx.beginPath(); ctx.arc(b.x,b.y,b.radius,0,Math.PI*2); ctx.fill(); }
+      }
+    }
+    for (let e of explosions) {
+      const g=ctx.createRadialGradient(e.x,e.y,2,e.x,e.y,e.radius);
+      g.addColorStop(0,`rgba(255,220,100,${e.alpha})`); g.addColorStop(1,'rgba(200,30,0,0)');
+      ctx.beginPath(); ctx.arc(e.x,e.y,e.radius,0,Math.PI*2); ctx.fillStyle=g; ctx.fill();
+    }
+    if (timeFreezeTimer > 0) {
+      ctx.fillStyle='rgba(56,189,248,0.18)'; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle='#e0f2fe'; ctx.font='bold 28px system-ui'; ctx.textAlign='center';
+      ctx.fillText('⏱️ ВРЕМЯ ОСТАНОВЛЕНО!', W/2, 95);
+    }
+  }
+
+  let previewAnimList = [], inspectSkin = null, inspectAngle = -Math.PI/2, inspectDrag = false, inspectLastX = 0;
+
+  function loop() {
+    if (gameActive) {
+      const eq = getSkin(save.equipped);
+      if (eq.ultraType === 'chrono') {
+        if (timeFreezeTimer > 0) timeFreezeTimer--;
+        else { chronoCooldown--; if (chronoCooldown <= 0) { timeFreezeTimer = 60; chronoCooldown = 600; } }
+      }
+      if (currentMode === 'shahed') {
+        updateDrone(); checkHouseCollisions();
+        if (timeFreezeTimer <= 0) { updateAA(); updateCars(); updateBullets(); }
+      } else if (currentMode === 'aa') {
+        if (timeFreezeTimer <= 0) updateAAMode();
+      } else {
+        updateDuelMode();
+      }
+    }
+    updateExplosions();
+    draw();
+    if (shopScreen.classList.contains('show')) {
+      const sway = Math.sin(Date.now()*0.003)*0.45;
+      previewAnimList.forEach(p => {
+        p.c.fillStyle='#0d1626'; p.c.fillRect(0,0,140,140);
+        drawShahedWithSkin(p.c,70,70,-Math.PI/2+sway,p.skin,1.9);
+      });
+    }
+    if (inspectOverlay.classList.contains('show') && inspectSkin) {
+      inspectCtx.clearRect(0,0,240,240);
+      inspectCtx.fillStyle='#0d1626'; inspectCtx.fillRect(0,0,240,240);
+      drawShahedWithSkin(inspectCtx,120,120,inspectAngle,inspectSkin,3.2);
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function renderDiff() {
+    const row = document.getElementById('diffRow'); row.innerHTML = '';
+    DIFFICULTIES.forEach(d => {
+      const b = document.createElement('button');
+      b.className = 'diff-chip' + (save.difficulty === d.id ? ' active' : '');
+      b.textContent = d.label;
+      b.addEventListener('click', () => { save.difficulty = d.id; persistSave(); renderDiff(); });
+      row.appendChild(b);
+    });
+  }
+
+  function renderSkins() {
+    skinsGrid.innerHTML = ''; previewAnimList = [];
+    SKINS.filter(s => currentFilter==='all' || s.rarity===currentFilter).forEach(skin => {
+      const owned = save.owned.includes(skin.id), eq = save.equipped === skin.id;
+      const card = document.createElement('div'); card.className = 'skin-card ' + skin.rarity;
+      const prev = document.createElement('div'); prev.className = 'skin-preview';
+      const cvs = document.createElement('canvas'); cvs.width=140; cvs.height=140;
+      previewAnimList.push({c:cvs.getContext('2d'), skin});
+      prev.appendChild(cvs);
+      const name = document.createElement('div'); name.className='skin-name'; name.textContent = skin.name + (skin.number?` #${skin.number}`:'');
+      const rar = document.createElement('div'); rar.className='skin-rarity'; rar.textContent = RARITY_LABEL[skin.rarity];
+      const pr = document.createElement('div'); pr.className='skin-price';
+      pr.textContent = eq?'✓ НАДЕТО':(owned?'✓ ЕСТЬ':(skin.adventOnly?'🎄 Адвент':`🪙 ${skin.price}`));
+      card.append(prev,name,rar,pr);
+      card.addEventListener('click', () => openInspect(skin));
+      skinsGrid.appendChild(card);
+    });
+  }
+
+  function openInspect(skin) {
+    inspectSkin = skin; inspectAngle = -Math.PI/2;
+    inspectName.textContent = skin.name + (skin.number?` #${skin.number}`:'');
+    inspectRarity.textContent = `${RARITY_LABEL[skin.rarity]} · ⚡ Макс. скорость: ${getSkinSpeed(skin)}`;
+    customFlagBox.style.display = skin.ultraType === 'flag' ? 'flex' : 'none';
+    if (skin.ultraType === 'flag') {
+      customColorInput.value = save.customColor || '#1e90ff';
+      customFlagSelect.value = save.customFlag || '🇷🇺';
+    }
+    const owned = save.owned.includes(skin.id), eq = save.equipped === skin.id;
+    inspectActionBtn.textContent = eq?'НАДЕТО':(owned?'НАДЕТЬ':(skin.adventOnly?'ТОЛЬКО В АДВЕНТЕ':`КУПИТЬ · 🪙 ${skin.price}`));
+    inspectActionBtn.disabled = eq || (skin.adventOnly && !owned);
+    inspectOverlay.classList.add('show');
+  }
+  inspectCanvas.addEventListener('pointerdown', e => { inspectDrag=true; inspectLastX=e.clientX; });
+  window.addEventListener('pointermove', e => { if (!inspectDrag) return; inspectAngle+=(e.clientX-inspectLastX)*0.025; inspectLastX=e.clientX; });
+  window.addEventListener('pointerup', () => inspectDrag=false);
+  customColorInput.addEventListener('input', () => { save.customColor = customColorInput.value; persistSave(); });
+  customFlagSelect.addEventListener('change', () => { save.customFlag = customFlagSelect.value; persistSave(); });
+  inspectCloseBtn.addEventListener('click', () => inspectOverlay.classList.remove('show'));
+  inspectActionBtn.addEventListener('click', () => {
+    if (!inspectSkin) return;
+    if (save.owned.includes(inspectSkin.id)) { save.equipped = inspectSkin.id; persistSave(); renderSkins(); inspectOverlay.classList.remove('show'); return; }
+    if (inspectSkin.adventOnly || save.coins < inspectSkin.price) { alert('Недостаточно монет!'); return; }
+    if (confirm(`Точно купить шахед «${inspectSkin.name}» за ${inspectSkin.price} монет?`)) {
+      save.coins -= inspectSkin.price; save.owned.push(inspectSkin.id); save.equipped = inspectSkin.id;
+      persistSave(); updateTopUI(); renderSkins(); inspectOverlay.classList.remove('show');
+    }
+  });
+
+  function renderProfile() {
+    profileNameInput.value = save.playerName || 'Пилот';
+    const curMap = getMap(save.equippedMap);
+    profileCard.style.background = `linear-gradient(180deg, ${curMap.bg1}, ${curMap.bg2})`;
+    profileAvatarCtx.clearRect(0,0,120,120);
+    drawShahedWithSkin(profileAvatarCtx,60,60,-Math.PI/2,getSkin(save.equipped),1.85);
+    profileSkinsRow.innerHTML = '';
+    save.owned.forEach(sid => {
+      const s = getSkin(sid), b = document.createElement('button');
+      b.className = 'rarity-chip' + (save.equipped===sid?' active':'');
+      b.textContent = s.name;
+      b.addEventListener('click', () => { save.equipped=sid; persistSave(); renderProfile(); });
+      profileSkinsRow.appendChild(b);
+    });
+    profileMapsRow.innerHTML = '';
+    save.ownedMaps.forEach(mid => {
+      const m = getMap(mid), b = document.createElement('button');
+      b.className = 'rarity-chip' + (save.equippedMap===mid?' active':'');
+      b.textContent = `${m.icon} ${m.name}`;
+      b.addEventListener('click', () => { save.equippedMap=mid; persistSave(); renderProfile(); });
+      profileMapsRow.appendChild(b);
+    });
+  }
+  profileNameInput.addEventListener('input', () => { save.playerName = profileNameInput.value.trim() || 'Пилот'; persistSave(); });
+
+  function renderMaps() {
+    const list = document.getElementById('mapsList'); list.innerHTML = '';
+    MAPS.forEach(m => {
+      const owned = save.ownedMaps.includes(m.id), eq = save.equippedMap === m.id;
+      const c = document.createElement('div'); c.className = 'list-card';
+      c.innerHTML = `<div><div style="font-weight:800;color:#ffd966;">${m.icon} ${m.name}</div><div style="font-size:11px;color:#7aa9d9;">${m.giftSkin?'🎁 Подарок: Футбольный шахед':''}</div></div>`;
+      const b = document.createElement('button'); b.className = 'list-btn' + (eq?' done':'');
+      b.textContent = eq?'ВЫБРАНО':(owned?'ВЫБРАТЬ':`🪙 ${m.price}`);
+      b.addEventListener('click', () => {
+        if (owned) { save.equippedMap=m.id; persistSave(); renderMaps(); return; }
+        if (save.coins>=m.price && confirm(`Купить карту «${m.name}» за ${m.price} монет?`)) {
+          save.coins-=m.price; save.ownedMaps.push(m.id); save.equippedMap=m.id;
+          if (m.giftSkin && !save.owned.includes(m.giftSkin)) save.owned.push(m.giftSkin);
+          persistSave(); updateTopUI(); renderMaps();
+        }
+      });
+      c.appendChild(b); list.appendChild(c);
+    });
+  }
+
+  function renderQuests() {
+    checkQuestReset();
+    const rem = Math.max(0, QUEST_DAY_MS - (Date.now()-save.questCycleStart));
+    const hrs = Math.floor(rem/3600000), mins = Math.floor((rem%3600000)/60000);
+    document.getElementById('questsTimer').textContent = `⏳ Обновление через: ${hrs}ч ${mins}м · Побед: ${save.dailyWins}`;
+    const list = document.getElementById('questsList'); list.innerHTML = '';
+    QUESTS.forEach(q => {
+      const done = save.questClaimed.includes(q.id), ready = save.dailyWins >= q.wins;
+      const c = document.createElement('div'); c.className = 'list-card';
+      c.innerHTML = `<div><div style="font-weight:800;color:#fff;">${q.label}</div><div style="font-size:12px;color:#ffd700;">Награда: 🪙 ${q.reward}</div></div>`;
+      const b = document.createElement('button'); b.className = 'list-btn' + (done?' done':'');
+      b.textContent = done?'ЗАБРАНО':(ready?'ЗАБРАТЬ':`${save.dailyWins}/${q.wins}`);
+      b.disabled = done || !ready;
+      b.addEventListener('click', () => {
+        save.coins += q.reward; save.questClaimed.push(q.id); persistSave(); updateTopUI(); renderQuests();
+      });
+      c.appendChild(b); list.appendChild(c);
+    });
+  }
+
+  function renderAdvent() {
+    const list = document.getElementById('adventList'); list.innerHTML = '';
+    const today = new Date().toISOString().slice(0,10);
+    for (let d=1; d<=14; d++) {
+      const claimed = d <= save.adventDay;
+      const canClaim = (d === save.adventDay+1) && (save.adventLastClaim !== today);
+      const c = document.createElement('div'); c.className = 'list-card';
+      c.innerHTML = `<div><div style="font-weight:800;color:#ffd966;">День ${d}</div><div style="font-size:12px;color:#b7e4ff;">${d===14?'🎄 Скин: Новый год: Ёлка':'📦 Маленький ящик'}</div></div>`;
+      const b = document.createElement('button'); b.className = 'list-btn' + (claimed?' done':'');
+      b.textContent = claimed?'ПОЛУЧЕНО':(canClaim?'ЗАБРАТЬ':'ЗАКРЫТО');
+      b.disabled = !canClaim;
+      b.addEventListener('click', () => {
+        save.adventDay = d; save.adventLastClaim = today;
+        if (d === 14 && !save.owned.includes('ny_tree')) { save.owned.push('ny_tree'); persistSave(); showSkinReveal(getSkin('ny_tree')); }
+        else { persistSave(); openCrate('small', true); }
+        renderAdvent();
+      });
+      c.appendChild(b); list.appendChild(c);
+    }
+  }
+
+  function showSkinReveal(skin) {
+    skinRevealOverlay.classList.add('show');
+    revealTitle.textContent = skin.name;
+    revealRarity.textContent = RARITY_LABEL[skin.rarity];
+    revealCtx.clearRect(0,0,260,260);
+    drawShahedWithSkin(revealCtx,130,130,-Math.PI/2,skin,3.0);
+  }
+  revealBtn.addEventListener('click', () => skinRevealOverlay.classList.remove('show'));
+
+  function openCrate(type, free) {
+    if (type === 'ultra') {
+      if (save.ultraCrates <= 0) { alert('Нет ультра-ящиков! Копи 100 🎖️ жетонов.'); return; }
+      save.ultraCrates -= 1; persistSave(); updateTopUI();
+      playUltraRoulette(); return;
+    }
+    const price = type==='small' ? 50 : 150;
+    const chance = type==='small' ? 0.12 : 0.18;
+    if (!free) {
+      if (save.coins < price) { alert('Недостаточно монет!'); return; }
+      save.coins -= price; persistSave(); updateTopUI();
+    }
+    if (Math.random() < chance) {
+      const pool = SKINS.filter(s => s.id!=='default' && !s.adventOnly && !save.owned.includes(s.id));
+      if (pool.length) {
+        const sk = pool[Math.floor(Math.random()*pool.length)];
+        save.owned.push(sk.id); persistSave(); renderSkins(); showSkinReveal(sk); return;
+      }
+    }
+    const coins = type==='small' ? (10+Math.floor(Math.random()*16)) : (25+Math.floor(Math.random()*26));
+    save.coins += coins; persistSave(); updateTopUI();
+    crateIcon.textContent = '🪙'; crateText.textContent = `+${coins} МОНЕТ`; crateSub.textContent = 'Из ящика';
+    crateOverlay.classList.add('show');
+  }
+
+  function playUltraRoulette() {
+    rouletteOverlay.classList.add('show');
+    rouletteStrip.style.transition = 'none';
+    rouletteStrip.style.transform = 'translateX(0px)';
+    rouletteStrip.innerHTML = '';
+    const r = Math.random();
+    let winSkin = null;
+    if (r < 0.05) winSkin = pickByRarity('legendary');
+    else if (r < 0.15) winSkin = pickByRarity('mythic');
+    else if (r < 0.30) winSkin = pickByRarity('epic');
+    const winCoins = winSkin ? 0 : (50 + Math.floor(Math.random()*51));
+    const items = [];
+    for (let i=0;i<26;i++) items.push(i===20 ? (winSkin?{label:winSkin.name,icon:'✈️'}:{label:`+${winCoins} 🪙`,icon:'🪙'}) : {label:'🪙 50',icon:'🎁'});
+    items.forEach(it => {
+      const d = document.createElement('div'); d.className='roulette-item';
+      d.innerHTML = `<div style="font-size:26px;">${it.icon}</div><div>${it.label}</div>`;
+      rouletteStrip.appendChild(d);
+    });
+    rouletteStatus.textContent = 'Крутится...';
+    setTimeout(() => {
+      rouletteStrip.style.transition = 'transform 3.2s cubic-bezier(0.12, 0.85, 0.18, 1)';
+      rouletteStrip.style.transform = `translateX(${-(20*118 - 170)}px)`;
+    }, 60);
+    setTimeout(() => {
+      rouletteOverlay.classList.remove('show');
+      if (winSkin) { save.owned.push(winSkin.id); persistSave(); renderSkins(); showSkinReveal(winSkin); }
+      else { save.coins += winCoins; persistSave(); updateTopUI(); crateIcon.textContent='🪙'; crateText.textContent=`+${winCoins} МОНЕТ`; crateSub.textContent='Из ультра-ящика'; crateOverlay.classList.add('show'); }
+    }, 3500);
+  }
+  function pickByRarity(rar) {
+    const pool = SKINS.filter(s => s.rarity===rar && !s.adventOnly && !save.owned.includes(s.id));
+    return pool.length ? pool[Math.floor(Math.random()*pool.length)] : null;
+  }
+
+  function hideAll() {
+    mainMenu.classList.add('hidden'); modeMenu.classList.add('hidden');
+    [shopScreen, mapsScreen, questsScreen, adventScreen, profileScreen].forEach(el => el.classList.remove('show'));
+  }
+  function showMainMenu() {
+    hideAll(); mainMenu.classList.remove('hidden');
+    document.body.classList.remove('playing');
+    gameActive = false; deathScreen.style.display='none'; victoryScreen.classList.remove('show');
+    updateTopUI(); renderDiff();
+  }
+  function tap(el, fn) { el.addEventListener('click', fn); }
+
+  tap(document.getElementById('playBtn'), () => { hideAll(); modeMenu.classList.remove('hidden'); });
+  tap(document.getElementById('backToMain'), showMainMenu);
+  tap(document.getElementById('modeShahed'), () => { currentMode='shahed'; hideAll(); document.body.classList.add('playing'); resetGame(); });
+  tap(document.getElementById('modeAA'), () => { currentMode='aa'; hideAll(); document.body.classList.add('playing'); resetGame(); });
+  tap(document.getElementById('modeDuel'), () => { currentMode='duel'; hideAll(); document.body.classList.add('playing'); resetGame(); });
+  tap(document.getElementById('skinsBtn'), () => { hideAll(); shopScreen.classList.add('show'); renderSkins(); });
+  tap(document.getElementById('profileBtn'), () => { hideAll(); profileScreen.classList.add('show'); renderProfile(); });
+  tap(document.getElementById('mapsBtn'), () => { hideAll(); mapsScreen.classList.add('show'); renderMaps(); });
+  tap(document.getElementById('questsBtn'), () => { hideAll(); questsScreen.classList.add('show'); renderQuests(); });
+  tap(document.getElementById('adventBtn'), () => { hideAll(); adventScreen.classList.add('show'); renderAdvent(); });
+  ['shopClose','shopBack','profileClose','profileBack','mapsClose','mapsBack','questsClose','questsBack','adventClose','adventBack'].forEach(id => tap(document.getElementById(id), showMainMenu));
+  tap(document.getElementById('crateBtn'), () => openCrate('big', false));
+  tap(document.getElementById('smallCrateBtn'), () => openCrate('small', false));
+  tap(document.getElementById('ultraCrateBtn'), () => openCrate('ultra', false));
+  tap(document.getElementById('crateResultBtn'), () => crateOverlay.classList.remove('show'));
+  tap(document.getElementById('restartBtn'), resetGame);
+  tap(document.getElementById('deathRestart'), () => { deathScreen.style.display='none'; resetGame(); });
+  tap(document.getElementById('deathMenu'), showMainMenu);
+  tap(document.getElementById('victoryMenu'), showMainMenu);
+  tap(document.getElementById('victoryRestart'), () => { victoryScreen.classList.remove('show'); resetGame(); });
+
+  document.querySelectorAll('#rarityFilter .rarity-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#rarityFilter .rarity-chip').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); currentFilter = btn.dataset.r; renderSkins();
+    });
+  });
+
+  loadSave(); updateTopUI(); renderDiff(); loop();
+  let pct = 0;
+  const lt = setInterval(() => {
+    pct += 8; if (pct >= 100) { pct = 100; clearInterval(lt); document.getElementById('loadingScreen').classList.add('hidden'); showMainMenu(); }
+    document.getElementById('loadingFill').style.width = pct + '%';
+    document.getElementById('loadingText').textContent = `ЗАГРУЗКА... ${pct}%`;
+  }, 80);
+})();
+</script>
+</body>
+</html>
